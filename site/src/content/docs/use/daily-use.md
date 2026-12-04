@@ -252,6 +252,10 @@ Mac's activity log does (see [Picking up where a session stopped](/docs/guides/a
 
 ![An issue page: description, its two attempts (codex and claude-code) opened, comments from agents ending with a handoff, its parent, blocker and blocked issue, and its PR link with failing checks](../../../assets/screenshots/issue.png)
 
+To share an issue as a PDF, open it in the browser and print it (⌘P, then **Save as PDF**). The printout is laid out
+for paper, in light colors whatever your theme: the project and ID, the title, a strip with status, priority, labels
+and dates, then the description and the activity as a log. Buttons, the sidebar and empty fields are left out.
+
 ### Reviewing an agent's changes
 
 When an agent worked on a branch, the issue header has **Changes** with a count (`2 files +17 −2`). It opens a panel

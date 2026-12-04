@@ -57,6 +57,7 @@
   --radius: 6px;
   --font: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+
   color-scheme: dark;
 }
 
@@ -1043,3 +1044,94 @@ span.tree-toggle { transform: none; }
 .bulk-clear { margin-left: 6px; }
 .bulk-family { white-space: nowrap; }
 .bulk-error { flex-basis: 100%; white-space: pre-wrap; }
+
+/* Print: ⌘P on an issue page gives a paper document. Light ink tokens whatever the theme; the screen layout is
+   unpacked into one column: masthead, title, a facts strip, then the body and the activity as a log. */
+@page { size: letter; margin: 16mm 16mm 18mm; @bottom-left { content: "AI Task Tracking"; font: 8pt var(--font); color: gray; } @bottom-right { content: counter(page) " / " counter(pages); font: 8pt var(--mono); color: gray; } }
+@media print {
+  :root {
+    /* Paper ink, the same under every theme, so named colors and mixes rather than tokens. !important: a theme sets
+       its tokens inline on <html>. */
+    --bg: white !important;
+    --panel: white !important;
+    --card: white !important;
+    --hover: transparent !important;
+    --code-bg: color-mix(in srgb, black 4%, white) !important;
+    --pre-bg: color-mix(in srgb, black 3%, white) !important;
+    --border: color-mix(in srgb, black 15%, white) !important;
+    --divider: color-mix(in srgb, black 9%, white) !important;
+    --pill-border: color-mix(in srgb, black 21%, white) !important;
+    --text: color-mix(in srgb, black 91%, white) !important;
+    --text-strong: black !important;
+    --muted: color-mix(in srgb, black 62%, white) !important;
+    --faint: color-mix(in srgb, black 45%, white) !important;
+    --id: color-mix(in srgb, black 55%, white) !important;
+    --pill-text: color-mix(in srgb, black 76%, white) !important;
+    --link: color-mix(in srgb, seagreen 70%, black) !important;
+    --accent: color-mix(in srgb, seagreen 70%, black) !important;
+    --agent: seagreen !important;
+    --avatar: slateblue !important;
+    --on-accent: white !important;
+    --serif: ui-serif, "New York", "Iowan Old Style", Charter, Georgia, serif;
+  }
+  html, body, #root, .app, .main { height: auto; display: block; overflow: visible; background: var(--bg); }
+  body { font-size: 10pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .main { margin: 0; border: 0; border-radius: 0; }
+  .sidebar, button.ghost-btn, .issue-menu, .changes-btn, .comment-box, .desc-edit-btn, .copy-id .icon, .copy-status,
+  .crumb.current .t, .attempts-list, .chip button, .rel-x, .prop-button:has(.prop-add), .rel-head:not(:has(+ .rel-row)),
+  .picker.indent:has(.muted), .parent-strip .steps, .tree-toggle, .form-error, .chev { display: none !important; }
+  /* a section with nothing set (only its "+ Add…" control left); :has cannot nest, so this keys on .prop-add */
+  .prop-section:has(.prop-add, .due-row):not(:has(.rel-row, .chip, .due-row input:not([value=""])))  { display: none; }
+
+  /* masthead: project › ancestors › ID, over a heavy rule */
+  .issue-head { display: block; background: none; padding: 0 0 7pt; border-bottom: 2.5pt solid var(--text); }
+  .crumbs { font: 600 8pt/1.4 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); overflow: visible; white-space: normal; flex-wrap: wrap; }
+  .crumbs a, .copy-id { padding: 0; color: inherit; }
+  .crumb.current { color: var(--text); }
+  .crumbs .icon { display: none; }
+
+  /* unpack the article so title, facts and body stack in reading order */
+  .issue-body { display: flex; flex-direction: column; min-height: 0; container-type: normal; }
+  .issue-main { display: contents; }
+  .parent-strip { order: 0; margin: 10pt 0 0; font-size: 8.5pt; }
+  .parent-strip a { padding: 0; }
+  .issue-title { order: 1; field-sizing: content; height: auto !important; margin: 12pt 0 12pt; font: 600 23pt/1.18 var(--serif); letter-spacing: -.01em; color: var(--text-strong); }
+  .issue-props {
+    order: 2; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9pt 16pt; padding: 9pt 0 10pt; margin-bottom: 16pt;
+    border: 0; border-top: .75pt solid var(--border); border-bottom: .75pt solid var(--border); break-inside: avoid;
+  }
+  .issue-main > :not(.issue-title, .parent-strip) { order: 3; }
+  .prop-section h3 { font: 600 6.5pt/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--faint); margin: 0 0 4pt; }
+  .prop-button, .rel-link { min-height: 0; padding: 1pt 0; gap: 5pt; font-size: 9pt; }
+  .label-chips { gap: 3pt; }
+  .chip { font-size: 8pt; padding: 1pt 6pt; border-color: var(--pill-border); }
+  .rel-head { margin: 4pt 0 1pt; }
+  .date-input { border: 0; padding: 0; font: 9pt var(--font); }
+  .details { font-size: 8pt; }
+
+  /* body */
+  .issue-main .markdown { font-size: 10.5pt; line-height: 1.55; }
+  .markdown h2 { font: 600 13pt/1.3 var(--serif); margin: 16pt 0 5pt; padding-bottom: 3pt; border-bottom: .75pt solid var(--divider); break-after: avoid; }
+  .markdown h3 { break-after: avoid; }
+  .markdown table { width: 100%; font-size: 8.5pt; break-inside: auto; }
+  .markdown th { background: var(--code-bg); font-weight: 600; text-transform: uppercase; font-size: 7pt; letter-spacing: .06em; color: var(--muted); }
+  .markdown th, .markdown td { border: 0; border-bottom: .75pt solid var(--border); padding: 4pt 6pt; vertical-align: top; }
+  .markdown tr { break-inside: avoid; }
+  .markdown code { font-size: .88em; border: 0; padding: 0 2pt; }
+  .markdown pre { white-space: pre-wrap; break-inside: avoid; }
+  .markdown a { color: var(--link); text-decoration: none; }
+  .sub-issues h2, .activity h2 { font: 600 7pt/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--faint); }
+  .sub-issues, .activity { margin-top: 20pt; border-top: 2pt solid var(--text); padding-top: 8pt; }
+  .tree-row { height: auto; padding: 2pt 0 !important; border-bottom: .5pt solid var(--divider); break-inside: avoid; }
+  .attempts { margin-top: 14pt; font-size: 8.5pt; color: var(--muted); }
+  .attempts-head { padding: 0; border: 0; background: none; color: inherit; }
+
+  /* activity: a log down a hairline, not cards */
+  .activity-list { gap: 0; border-left: 1pt solid var(--border); margin-left: 6pt; }
+  .act-comment { background: none; border: 0; border-radius: 0; padding: 4pt 0 10pt 14pt; position: relative; }
+  .act-comment .act-avatar { position: absolute; left: -7pt; top: 3pt; width: 13pt; height: 13pt; font-size: 6.5pt; box-shadow: 0 0 0 2pt var(--bg); }
+  .act-head { font-size: 8pt; margin-bottom: 3pt; padding: 0; background: none; break-after: avoid; }
+  .issue-main .act-body { font-size: 9.5pt; }
+  .act-event { padding: 2pt 0 2pt 14pt; font-size: 8pt; position: relative; break-inside: avoid; }
+  .act-dot { position: absolute; left: -3pt; width: 5pt; height: 5pt; box-shadow: 0 0 0 2pt var(--bg); }
+}
