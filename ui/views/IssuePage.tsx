@@ -14,6 +14,7 @@ import { IssueAttempts } from './IssueAttempts'
 import { ChangesPanel, changeTotals, hasChanges, rollupBadge, useChanges, useRollup, type ChangeScope } from './ChangesPanel'
 import { CiDot } from '../components/Ci'
 import { relTime } from '../home'
+import { printPage } from '../appSettings'
 import { IssueChip, IssueProperties } from './IssueProperties'
 
 /**
@@ -442,6 +443,7 @@ export function IssuePage({ id }: { id: string }) {
             Changes{badge && badge.files > 0 && <span className="changes-count">{badge.files} file{badge.files === 1 ? '' : 's'} <span className="dl-add">+{badge.added}</span> <span className="dl-del">−{badge.removed}</span>{badge.branches > 1 ? ` · ${badge.branches} branches` : ''}</span>}
           </button>
         )}
+        <button type="button" className="ghost-btn" title="Print, or save as PDF" onClick={() => printPage()}>Print / PDF</button>
         <IssueMenu id={detail.id} url={detail.url} childCount={summary?.childCount ?? detail.children.length} />
       </header>
       {error && <div className="form-error banner" role="alert">{error}</div>}

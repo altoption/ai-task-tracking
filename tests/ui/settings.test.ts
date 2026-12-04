@@ -244,3 +244,21 @@ describe('the status strip says only what is known', () => {
     expect(render('backup')).not.toContain('settings-status')
   })
 })
+
+describe('printPage', () => {
+  test('in a browser it opens the print dialog; in the app it asks the app, and falls back if the app refuses', async () => {
+    const { printPage } = await import('../../ui/appSettings')
+    let printed = 0
+    const win = { print: () => { printed++ } }
+    printPage(win, null)
+    expect(printed).toBe(1)
+    const sent: unknown[] = []
+    printPage(win, { postMessage: (m) => { sent.push(m); return Promise.resolve(null) } })
+    await Promise.resolve()
+    expect(sent).toEqual([{ op: 'print' }])
+    expect(printed).toBe(1)
+    printPage(win, { postMessage: () => Promise.reject(new Error('unknown setting or invalid value')) })
+    await new Promise((r) => setTimeout(r, 0))
+    expect(printed).toBe(2)
+  })
+})

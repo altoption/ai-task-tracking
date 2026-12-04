@@ -39,6 +39,12 @@ export function notifyAppOfTheme(bridge: AppBridge | null): void {
   bridge?.postMessage({ op: 'themeChanged' }).catch(() => { /* the next poll catches up */ })
 }
 
+/** Print / PDF: the browser's print dialog, or in the app (whose web view ignores window.print()) the app's panel. */
+export function printPage(win: { print(): void } = globalThis as unknown as { print(): void }, bridge: AppBridge | null = appBridge(globalThis)): void {
+  if (bridge) bridge.postMessage({ op: 'print' }).catch(() => win.print())
+  else win.print()
+}
+
 export interface AppSettingsApi {
   state: AppSettingsState | null
   error: string

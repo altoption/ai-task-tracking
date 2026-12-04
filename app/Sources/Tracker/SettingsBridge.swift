@@ -35,6 +35,9 @@ final class SettingsBridgeHandler: NSObject, WKScriptMessageHandlerWithReply {
     weak var web: WKWebView?
     private let session: SettingsBridgeSession
     private var observer: NSObjectProtocol?
+    /// Lets the session's print closure reach this handler, which doesn't exist yet when the session is made.
+    private final class Printer { weak var handler: SettingsBridgeHandler? }
+    private let printer = Printer()
 
     private static let presets: [String: [SettingsBridge.Preset]] = [
         SettingKey.openWindowHotKeyPreset: HotKeyPreset.openWindow.map { .init(id: $0.id, label: $0.label) },
@@ -46,8 +49,9 @@ final class SettingsBridgeHandler: NSObject, WKScriptMessageHandlerWithReply {
             engine: engine, defaults: .standard, presets: Self.presets,
             login: .init(isOn: { MainActor.assumeIsolated { LaunchAtLogin.isOn } }, problem: { MainActor.assumeIsolated { LaunchAtLogin.problem } },
                          set: { on in MainActor.assumeIsolated { LaunchAtLogin.set(on) } }),
-            backup: backup, themeChanged: themeChanged)
+            backup: backup, themeChanged: themeChanged, print: { [printer] in MainActor.assumeIsolated { printer.handler?.printPage() } })
         super.init()
+        printer.handler = self
         observer = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.push() }
         }
@@ -61,6 +65,14 @@ final class SettingsBridgeHandler: NSObject, WKScriptMessageHandlerWithReply {
         session.handle(message.body, from: sender) { value, error in
             MainActor.assumeIsolated { replyHandler(value, error) }
         }
+    }
+
+    /// The print panel for the page (its print stylesheet applies); Save as PDF is in the panel.
+    private func printPage() {
+        guard let web, let window = web.window else { return }
+        let op = web.printOperation(with: NSPrintInfo.shared)
+        op.view?.frame = web.bounds // without a frame the web view prints blank pages
+        op.runModal(for: window, delegate: nil, didRun: nil, contextInfo: nil)
     }
 
     /// Tell the page, if the settings differ from what it last heard (every UserDefaults write lands here, the poll's too).
