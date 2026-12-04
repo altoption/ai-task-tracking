@@ -165,7 +165,7 @@ final class SettingsBridgeTests: XCTestCase {
 
     private final class Harness {
         let d: UserDefaults
-        var loginOn = false, loginProblem: String?, loginAsked: [Bool] = [], backups = 0, themeChanges = 0
+        var loginOn = false, loginProblem: String?, loginAsked: [Bool] = [], backups = 0, themeChanges = 0, prints = 0
         var replies: [(value: Any?, error: String?)] = []
         var finishBackup: ((String) -> Void)?
         var session: SettingsBridgeSession!
@@ -178,7 +178,7 @@ final class SettingsBridgeTests: XCTestCase {
                 login: .init(isOn: { [unowned self] in self.loginOn }, problem: { [unowned self] in self.loginProblem },
                              set: { [unowned self] in self.loginAsked.append($0) }),
                 backup: { [unowned self] done in self.backups += 1; self.finishBackup = done },
-                themeChanged: { [unowned self] in self.themeChanges += 1 })
+                themeChanged: { [unowned self] in self.themeChanges += 1 }, print: { [unowned self] in self.prints += 1 })
         }
         func send(_ body: Any, from sender: SettingsBridgeSession.Sender? = nil) {
             session.handle(body, from: sender ?? page) { [unowned self] v, e in self.replies.append((v, e)) }
@@ -272,6 +272,14 @@ final class SettingsBridgeTests: XCTestCase {
         XCTAssertEqual(h.themeChanges, 1)
         h.send(["op": "themeChanged"], from: .init(scheme: "http", host: "127.0.0.1", port: 7477, isMainFrame: false, url: h.root))
         XCTAssertEqual(h.themeChanges, 1, "not from a frame")
+    }
+
+    func testPrintReachesTheAppOnlyFromThePage() {
+        let h = harness()
+        h.send(["op": "print"])
+        XCTAssertEqual(h.prints, 1)
+        h.send(["op": "print"], from: .init(scheme: "http", host: "127.0.0.1", port: 7477, isMainFrame: false, url: h.root))
+        XCTAssertEqual(h.prints, 1, "not from a frame")
     }
 
     // MARK: an older app's keys

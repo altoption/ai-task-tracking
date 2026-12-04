@@ -24,6 +24,8 @@ public enum SettingsBridge {
         case backupNow
         /// The page saw the engine's theme change: the window's colors follow without waiting for the next poll.
         case themeChanged
+        /// Print / PDF on an issue page: a web view ignores window.print(), so the app runs the print panel.
+        case print
     }
 
     /// One shortcut choice as the page lists it.
@@ -55,6 +57,7 @@ public enum SettingsBridge {
         case "get": return .get
         case "backupNow": return .backupNow
         case "themeChanged": return .themeChanged
+        case "print": return .print
         case "set":
             guard let key = m["key"] as? String, let value = m["value"] else { return nil }
             if key == loginKey { return strictBool(value).map(Request.setLogin) }
@@ -108,13 +111,15 @@ public final class SettingsBridgeSession {
     private let engine: URL, defaults: UserDefaults, presets: [String: [SettingsBridge.Preset]], login: Login
     private let backup: (@escaping (String) -> Void) -> Void
     private let themeChanged: () -> Void
+    private let print: () -> Void
     /// The state the page last heard, by a reply or a push: a push repeats nothing, and misses nothing.
     private var lastSent: Data?
 
     public init(engine: URL, defaults: UserDefaults, presets: [String: [SettingsBridge.Preset]], login: Login,
-                backup: @escaping (@escaping (String) -> Void) -> Void, themeChanged: @escaping () -> Void) {
+                backup: @escaping (@escaping (String) -> Void) -> Void, themeChanged: @escaping () -> Void,
+                print: @escaping () -> Void = {}) {
         self.engine = engine; self.defaults = defaults; self.presets = presets; self.login = login
-        self.backup = backup; self.themeChanged = themeChanged
+        self.backup = backup; self.themeChanged = themeChanged; self.print = print
     }
 
     private var state: [String: Any] {
@@ -134,6 +139,7 @@ public final class SettingsBridgeSession {
         case .setPreset(let key, let id): defaults.set(id, forKey: key)
         case .setLogin(let on): login.set(on)
         case .themeChanged: themeChanged()
+        case .print: print()
         case .backupNow: return backup { text in reply(["text": text], nil) }
         }
         let now = state
