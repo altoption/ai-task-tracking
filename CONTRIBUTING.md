@@ -1,7 +1,7 @@
 # Contributing to AI Task Tracking
 
 For engineers, and the agents working with them, adding features or fixing bugs. Build and test details are in
-[docs/setup/development.md](docs/setup/development.md); agents also read [CLAUDE.md](CLAUDE.md).
+[docs/setup/development.md](docs/setup/development.md); agents also read [AGENTS.md](AGENTS.md).
 
 ## Setup
 
@@ -43,7 +43,8 @@ Small, fast, and the same result every run. CI runs all of them on every PR, and
 
 | You changed | Run locally |
 |---|---|
-| Styles (`ui/styles.css`) or docs only | `bun run typecheck && bun run build:ui` |
+| Docs only | `bun run typecheck && bun run build:ui` |
+| Styles (`ui/styles.css`) | the above, plus `bun test tests/ui/colorTokens.test.ts tests/engine/themes.test.ts` |
 | Other files in `ui/`, and their tests in `tests/ui/` | the above, plus `bun test tests/ui` |
 | `src/` or `scripts/`, or tests outside `tests/ui/` | `bun run check` (typecheck, UI build, tests, `bash -n` + shellcheck) |
 | `app/` | `bun run check:app` (Swift release build + tests) |
@@ -88,7 +89,7 @@ With Claude Code: if the superpowers skills are installed, they run this loop (`
 `superpowers:requesting-code-review`). Without them, follow the same steps by hand: ask the agent for each step
 explicitly and review its output before moving on.
 
-Rules for agents (also in [CLAUDE.md](CLAUDE.md)):
+Rules for agents (also in [AGENTS.md](AGENTS.md)):
 - Work on a feature branch and open a PR; an agent merges its own PR once CI is green, and never pushes to `main`.
 - The agent acts as product owner: it decides product questions and priority, and tells the maintainer what it
   decided and why.
