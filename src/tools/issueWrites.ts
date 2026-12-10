@@ -4,7 +4,7 @@ import type { BatchItemArgs } from './schemas'
 import {
   blockCycle, cycleError, explanationError, extractLinks, findProject, hasRecentExplanation, isClosedType, mergeLinks,
   mustProject, needsExplanation, newLabel, noLabelsError, normId, noteExplanation, openDescendants, openSubIssuesError,
-  parentCycle, parentOutcome, projectForCreate, resolveLabel, resolveStatus, statusType, ToolError, unknownIdsError,
+  assertTitleLength, parentCycle, parentOutcome, projectForCreate, resolveLabel, resolveStatus, statusType, ToolError, unknownIdsError,
 } from './rules'
 
 /**
@@ -175,6 +175,7 @@ function prepare(b: Batch, args: BatchItemArgs, index: number): Prepared {
   if (id && !cur) throw unknownIdsError([id], 'id')
   if (args.ref && b.refs.has(args.ref)) throw new ToolError(`ref "${args.ref}" is used twice; give each item its own ref.`)
   const key = id ?? (args.ref ? `ref:${args.ref}` : `#${index}`)
+  assertTitleLength(s, actor, args.title, cur?.title)
   const p: Prepared = {
     index, key, args, addLabels: [], removeLabels: [], addBlockedBy: [], removeBlockedBy: [], addRelated: [], removeRelated: [], removeLinks: [], ...(args.ref ? { ref: args.ref } : {}), ...(id ? { id } : {}) }
 

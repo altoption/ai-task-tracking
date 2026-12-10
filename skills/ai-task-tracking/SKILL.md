@@ -32,6 +32,8 @@ instructions at session start. Where they differ from this skill, they win (labe
      { parentId: "ref:epic", title: "Step 2: download button", labels: ["Task"], blockedBy: ["ref:s1"] }
    ] })
    ```
+   Title: a short noun phrase naming the problem or outcome, at most 70 characters (`titleMaxLength`
+   in config.yml); no evidence or conditions, those go in the description, and a longer title is refused.
    Description: the ask, context, acceptance criteria; decisions under a dated `## Decided` heading.
 4. **Start.** `save_issue({ id, state: "In Progress" })`.
 5. **Narrate.** `save_comment({ issueId, body })` for findings, decisions, PR and commit links: dated,

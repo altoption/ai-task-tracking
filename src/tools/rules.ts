@@ -51,6 +51,26 @@ export function projectForCreate(s: Store, actor: Actor): { slug: string } | { a
   throw new ToolError(`New issues need a project. Pass project, e.g. save_issue({ title: "Fix login", project: "${names[0] ?? 'Support'}", labels: ["Bug"] }). Projects: ${list(names)} (see list_projects).`)
 }
 
+// ---------- titles ----------
+
+/**
+ * An agent's title over `config.titleMaxLength` characters, on create or when it changes a title: the refusal is what
+ * makes agents name issues instead of pasting a sentence. The owner's edits and titles already stored are not checked.
+ */
+export function assertTitleLength(s: Store, actor: Actor, title: string | undefined, current: string | undefined): void {
+  if (actor.actor === 'you' || title === undefined) return
+  const t = title.trim()
+  if (current !== undefined && t === current.trim()) return
+  const max = s.config.titleMaxLength
+  const len = [...t].length
+  if (len <= max) return
+  throw new ToolError(
+    `Title is ${len} characters; the limit is ${max}. Name the problem or outcome in a short noun phrase and move detail ` +
+    `(evidence, conditions, steps) into the description. Example: save_issue({ title: "Login times out on slow networks", description: "…" })`,
+    { limit: max, length: len },
+  )
+}
+
 // ---------- rule 2: labels ----------
 
 /**
