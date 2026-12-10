@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from 'bun:test'
-import { chmod, copyFile, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
+import { chmod, copyFile, lstat, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { macTest } from '../macos'
@@ -10,6 +10,7 @@ import { macTest } from '../macos'
  */
 const LIB = join(import.meta.dir, '../../scripts/lib.sh')
 const temps: string[] = []
+const exists = (p: string) => lstat(p).then(() => true, () => false)
 const procs: { kill(): void }[] = []
 afterAll(async () => {
   for (const p of procs) p.kill()
@@ -31,7 +32,19 @@ echo "jxa $5 $6" >> "$STUB_LOG"
 case "$(ps -o comm= -p "$5")" in "$6/Contents/MacOS/"*) kill "$5" ;; esac
 `)
   await chmod(join(stubs, 'osascript'), 0o755)
-  const env = { HOME: home, PATH: `${stubs}:/usr/bin:/bin:/usr/sbin:/sbin`, STUB_LOG: log }
+  // defaults: each value is a file $STUB_DEFAULTS/<domain>/<key>.
+  const prefs = join(base, 'defaults')
+  await writeFile(join(stubs, 'defaults'), `#!/bin/bash
+echo "defaults $*" >> "$STUB_LOG"
+f="$STUB_DEFAULTS/$2/$3"
+case "$1" in
+  read) [ -f "$f" ] && { cat "$f"; exit 0; }; exit 1 ;;
+  write) mkdir -p "$STUB_DEFAULTS/$2"; printf '%s' "$5" > "$f" ;;
+  *) exit 1 ;;
+esac
+`)
+  await chmod(join(stubs, 'defaults'), 0o755)
+  const env = { HOME: home, PATH: `${stubs}:/usr/bin:/bin:/usr/sbin:/sbin`, STUB_LOG: log, STUB_DEFAULTS: prefs }
   const sh = (script: string, extra: Record<string, string> = {}) => {
     const p = Bun.spawnSync(['bash', '-c', `set -euo pipefail; source ${JSON.stringify(LIB)}; ${script}`], { env: { ...env, ...extra } })
     return { code: p.exitCode, out: p.stdout.toString(), err: p.stderr.toString() }
@@ -51,7 +64,12 @@ case "$(ps -o comm= -p "$5")" in "$6/Contents/MacOS/"*) kill "$5" ;; esac
     }
     return { app, run }
   }
-  return { base, home, log, sh, fakeApp, calls: async () => (await readFile(log, 'utf8')).split('\n').filter(Boolean) }
+  /** Seed or read one value of the stubbed defaults. */
+  const pref = {
+    set: async (domain: string, key: string, value: string) => { await mkdir(join(prefs, domain), { recursive: true }); await writeFile(join(prefs, domain, key), value) },
+    get: (domain: string, key: string) => readFile(join(prefs, domain, key), 'utf8').catch(() => null),
+  }
+  return { base, home, log, sh, fakeApp, pref, calls: async () => (await readFile(log, 'utf8')).split('\n').filter(Boolean) }
 }
 
 describe('scripts/lib.sh', () => {
@@ -158,5 +176,68 @@ describe('scripts/lib.sh', () => {
     const { sh } = await sandbox()
     expect(sh('aitt_zip_name 0.1.0').out).toBe('AI-Task-Tracking-0.1.0-macos.zip')
     expect(sh('case "$(aitt_zip_name 1.2.3)" in $AITT_ZIP_GLOB) echo match ;; esac').out).toBe('match\n')
+  })
+})
+
+/**
+ * The data folder an install uses (install_tracker_home, what scripts/install.sh runs; saved_tracker_home, what
+ * ./install.sh reads): a folder saved under the app's earlier bundle ids is adopted, never a new default one.
+ */
+describe('scripts/lib.sh: the data folder saved under the app\'s earlier bundle ids', () => {
+  const CURRENT = 'io.github.altoption.ai-task-tracking', NEWER = 'dev.tracker.menubar', OLDER = 'com.q-pac.ai-task-tracking'
+
+  test('only dev.tracker.menubar has trackerHome: the install uses it, saves it in the current domain, creates nothing', async () => {
+    const { sh, home, pref } = await sandbox()
+    const legacy = join(home, 'Tracker')
+    await mkdir(legacy)
+    await pref.set(NEWER, 'trackerHome', legacy)
+    const r = sh(`install_tracker_home "$HOME/Applications"`)
+    expect(r.code).toBe(0)
+    expect(r.out.trim()).toBe(legacy) // (a)
+    expect(await pref.get(CURRENT, 'trackerHome')).toBe(legacy) // (b)
+    expect(await exists(join(home, 'AITaskTracking'))).toBe(false) // (c)
+  })
+
+  test('only com.q-pac.ai-task-tracking has it: adopted the same way', async () => {
+    const { sh, home, pref } = await sandbox()
+    await pref.set(OLDER, 'trackerHome', '~/Old Tracker')
+    const r = sh(`install_tracker_home "$HOME/Applications"`)
+    expect(r.out.trim()).toBe(join(home, 'Old Tracker'))
+    expect(await pref.get(CURRENT, 'trackerHome')).toBe(join(home, 'Old Tracker'))
+    expect(await exists(join(home, 'AITaskTracking'))).toBe(false)
+  })
+
+  test('order: the current domain, then dev.tracker.menubar, then com.q-pac.ai-task-tracking', async () => {
+    const { sh, pref } = await sandbox()
+    await pref.set(OLDER, 'trackerHome', '/data/older')
+    expect(sh('saved_tracker_home').out.trim()).toBe('/data/older')
+    await pref.set(NEWER, 'trackerHome', '/data/newer')
+    expect(sh('saved_tracker_home').out.trim()).toBe('/data/newer')
+    await pref.set(CURRENT, 'trackerHome', '/data/current')
+    expect(sh('saved_tracker_home').out.trim()).toBe('/data/current')
+    expect(sh(`install_tracker_home "$HOME/Applications"`).out.trim()).toBe('/data/current')
+  })
+
+  test('none saved: ~/AITaskTracking; AITT_HOME wins over every domain', async () => {
+    const { sh, home, pref } = await sandbox()
+    expect(sh('saved_tracker_home').out).toBe('')
+    expect(sh(`install_tracker_home "$HOME/Applications"`).out.trim()).toBe(join(home, 'AITaskTracking'))
+    expect(await exists(join(home, 'AITaskTracking'))).toBe(false) // setup creates it, not this
+    await pref.set(NEWER, 'trackerHome', '/data/newer')
+    expect(sh(`install_tracker_home "$HOME/Applications"`, { AITT_HOME: '/data/env' }).out.trim()).toBe('/data/env')
+    expect(await pref.get(CURRENT, 'trackerHome')).toBe('/data/env')
+  })
+
+  test('a scratch install reads a legacy folder but writes no app settings', async () => {
+    const { sh, base, pref } = await sandbox()
+    await pref.set(NEWER, 'trackerHome', '/data/newer')
+    expect(sh(`install_tracker_home ${JSON.stringify(join(base, 'scratch'))}`).out.trim()).toBe('/data/newer')
+    expect(await pref.get(CURRENT, 'trackerHome')).toBe(null)
+  })
+
+  test('scripts/install.sh and ./install.sh use these', async () => {
+    const root = join(import.meta.dir, '../..')
+    expect(await readFile(join(root, 'scripts/install.sh'), 'utf8')).toContain('HOME_DIR="$(install_tracker_home "$APP_DIR")"')
+    expect(await readFile(join(root, 'install.sh'), 'utf8')).toContain('home="$(saved_tracker_home)"')
   })
 })

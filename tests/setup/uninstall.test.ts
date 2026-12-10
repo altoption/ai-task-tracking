@@ -3,7 +3,7 @@ import { chmod, copyFile, lstat, mkdir, mkdtemp, readFile, readlink, realpath, r
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { CLAUDE_MD_LINE } from '../../src/setup/setup'
-import { QUIT_APP_JXA } from '../../src/setup/uninstall'
+import { BUNDLE_ID, LEGACY_BUNDLE_IDS, QUIT_APP_JXA, savedTrackerHome } from '../../src/setup/uninstall'
 import { macTest } from '../macos'
 
 /**
@@ -322,5 +322,73 @@ describe('aitt uninstall', () => {
     const lib = await readFile(join(ROOT, 'scripts/lib.sh'), 'utf8')
     const m = /<<'JXA'\n([\s\S]*?)\nJXA\n/.exec(lib)
     expect(m?.[1]).toBe(QUIT_APP_JXA)
+  })
+})
+
+/**
+ * The data folder uninstall reports (and guards) comes from the same lookup as the installer's: the current settings
+ * domain, then the app's earlier bundle ids, newest first. No app bundle is needed, so this runs everywhere.
+ */
+describe('aitt uninstall: the data folder saved under the app\'s earlier bundle ids', () => {
+  async function prefsSandbox() {
+    const base = await realpath(await mkdtemp(join(tmpdir(), 'aitt-uninstall-legacy-')))
+    temps.push(base)
+    const home = join(base, 'home'), stubs = join(base, 'stubs'), mcp = join(base, 'mcp'), prefs = join(base, 'defaults')
+    for (const d of [home, stubs, mcp, prefs]) await mkdir(d, { recursive: true })
+    await stub(stubs, 'claude', CLAUDE)
+    await stub(stubs, 'osascript', OSASCRIPT)
+    await stub(stubs, 'defaults', DEFAULTS)
+    const log = join(base, 'stub.log'), loginItems = join(base, 'login-items')
+    await writeFile(log, ''); await writeFile(loginItems, '')
+    const env: Record<string, string> = {
+      HOME: home, PATH: `${stubs}:/usr/bin:/bin:/usr/sbin:/sbin`, STUB_LOG: log, STUB_MCP_DIR: mcp, STUB_DEFAULTS: prefs,
+      STUB_LOGIN_ITEMS: loginItems, LANG: 'en_US.UTF-8',
+    }
+    const set = async (domain: string, value: string) => { await mkdir(join(prefs, domain), { recursive: true }); await writeFile(join(prefs, domain, 'trackerHome'), value) }
+    const get = (domain: string) => readFile(join(prefs, domain, 'trackerHome'), 'utf8').catch(() => null)
+    const uninstall = async (app: string) => {
+      const p = Bun.spawn([process.execPath, CLI, 'uninstall', '--yes', '--app', app], { env, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' })
+      const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited])
+      return { code, out: out + err }
+    }
+    return { base, home, env, set, get, uninstall }
+  }
+
+  test('lookup order: current, then dev.tracker.menubar, then com.q-pac.ai-task-tracking', async () => {
+    expect(LEGACY_BUNDLE_IDS).toEqual(['dev.tracker.menubar', 'com.q-pac.ai-task-tracking'])
+    const sb = await prefsSandbox()
+    expect(await savedTrackerHome(sb.env)).toBe(null)
+    await sb.set('com.q-pac.ai-task-tracking', '/data/older')
+    expect(await savedTrackerHome(sb.env)).toEqual({ home: '/data/older', domain: 'com.q-pac.ai-task-tracking' })
+    await sb.set('dev.tracker.menubar', '/data/newer')
+    expect(await savedTrackerHome(sb.env)).toEqual({ home: '/data/newer', domain: 'dev.tracker.menubar' })
+    await sb.set(BUNDLE_ID, '/data/current')
+    expect(await savedTrackerHome(sb.env)).toEqual({ home: '/data/current', domain: BUNDLE_ID })
+  })
+
+  test('only a legacy domain has it: uninstall reports that folder (not ~/AITaskTracking), keeps it, saves it in the current domain', async () => {
+    const sb = await prefsSandbox()
+    const data = join(sb.home, 'Tracker')
+    await mkdir(data)
+    await writeFile(join(data, 'config.yml'), 'port: 7477\n')
+    await sb.set('dev.tracker.menubar', data)
+    const r = await sb.uninstall(join(sb.base, 'Applications', 'AI Task Tracking.app'))
+    expect(r.code).toBe(0)
+    expect(r.out).toContain(`Your data stays where it is: ${data}`)
+    expect(r.out).toContain(`rm -rf '${data}'`)
+    expect(r.out).not.toContain('AITaskTracking')
+    expect(await readFile(join(data, 'config.yml'), 'utf8')).toBe('port: 7477\n')
+    expect(await exists(join(sb.home, 'AITaskTracking'))).toBe(false)
+    expect(await sb.get(BUNDLE_ID)).toBe(data)
+  })
+
+  test('the legacy data folder is guarded: an --app path holding it is refused', async () => {
+    const sb = await prefsSandbox()
+    const app = join(sb.home, 'AI Task Tracking.app')
+    await sb.set('com.q-pac.ai-task-tracking', join(app, 'data'))
+    const r = await sb.uninstall(app)
+    expect(r.code).toBe(2)
+    expect(r.out).toContain('holds the data folder')
+    expect(await sb.get(BUNDLE_ID)).toBe(null) // refused: nothing changed
   })
 })

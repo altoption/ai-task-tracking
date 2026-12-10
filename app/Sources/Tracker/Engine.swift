@@ -2,16 +2,19 @@ import Foundation
 import TrackerCore
 
 /// Where the engine lives: data folder and port. AITT_HOME from the environment wins and is remembered
-/// (scripts/install.sh writes the same default), otherwise the remembered folder, otherwise ~/AITaskTracking.
+/// (scripts/install.sh writes the same default), otherwise the remembered folder (also one saved under the app's
+/// earlier bundle ids, adopted into this domain: TrackerHome), otherwise ~/AITaskTracking.
 struct EngineConfig {
     let home: String
     /// Set only when the user configured a port for the app; otherwise the engine reads config.yml itself.
     let portOverride: Int?
     let port: Int
 
-    static func load(defaults: UserDefaults = .standard, env: [String: String] = ProcessInfo.processInfo.environment) -> EngineConfig {
-        if let fromEnv = AppEnv.value("HOME", in: env) { defaults.set(fromEnv, forKey: "trackerHome") }
-        let home = defaults.string(forKey: "trackerHome") ?? AppEnv.defaultHome(userHome: NSHomeDirectory())
+    static func load(defaults: UserDefaults = .standard, env: [String: String] = ProcessInfo.processInfo.environment,
+                     legacy: [UserDefaults] = TrackerHome.legacySuites()) -> EngineConfig {
+        if let fromEnv = AppEnv.value("HOME", in: env) { defaults.set(fromEnv, forKey: TrackerHome.key) }
+        // A folder saved under an earlier bundle id is adopted (and written to this domain) before the default.
+        let home = TrackerHome.saved(in: defaults, legacy: legacy) ?? AppEnv.defaultHome(userHome: NSHomeDirectory())
         let configured = defaults.integer(forKey: "port")
         let override = configured > 0 ? configured : nil
         return EngineConfig(home: home, portOverride: override, port: override ?? configPort(home: home) ?? 7477)

@@ -420,7 +420,12 @@ install_source() {
 post_install() {
   local aitt="$APP/Contents/Resources/aitt" home
   home="${AITT_HOME:-}"
-  if [ -z "$home" ] && should_register "$APP_DIR"; then home="$(defaults read "$AITT_BUNDLE_ID" trackerHome 2>/dev/null || true)"; fi
+  # The folder the app remembers, also under its earlier bundle ids (saved below in the current domain).
+  # (lib.sh from an older --version has no saved_tracker_home: the current domain only.)
+  if [ -z "$home" ] && should_register "$APP_DIR"; then
+    if declare -F saved_tracker_home >/dev/null; then home="$(saved_tracker_home)"
+    else home="$(defaults read "$AITT_BUNDLE_ID" trackerHome 2>/dev/null || true)"; fi
+  fi
   # shellcheck disable=SC2088  # the default as the user sees it; abs_path turns it into a path
   if [ -z "$home" ]; then home="$(ask "Data folder [~/AITaskTracking]" "~/AITaskTracking")"; fi
   home="$(abs_path "$home")" # the app stores it, so never relative
