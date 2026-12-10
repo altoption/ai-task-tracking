@@ -6,6 +6,7 @@ import { Store } from '../../src/engine/store'
 import { summarize } from '../../src/server/http'
 import { activeChips } from '../../ui/views/FilterMenu'
 import { initFolder } from '../../src/store/metaFiles'
+import { permTest } from '../macos'
 
 const cli = join(import.meta.dir, '../../src/cli.ts')
 let root = ''
@@ -60,7 +61,8 @@ describe('aitt serve and the default views', () => {
     expect(await readFile(join(root, 'views', 'last-month.yml'), 'utf8')).toContain('closedWithinDays: 30')
   }, 20_000)
 
-  test('a read-only views folder does not stop the engine', async () => {
+  // Read-only folder: root bypasses the mode, so this skips under root (see permTest in tests/macos.ts).
+  permTest('a read-only views folder does not stop the engine', async () => {
     root = await mkdtemp(join(tmpdir(), 'aitt-serve-'))
     await initFolder(root)
     await chmod(join(root, 'views'), 0o555)

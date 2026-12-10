@@ -24,7 +24,9 @@ You need macOS 13+, Xcode Command Line Tools, Bun 1.4.4 and `shellcheck` (`brew 
    touches green (see Gates).
 4. **Open a PR** and fill in the template: the issue link, what and why, how you tested it (commands and results),
    risk and rollback, screenshots for UI.
-5. **CI must pass** (`check` and `check-app`).
+5. **CI must pass** (`check` and `check-app`). `check` runs on `ubuntu-latest`; the macOS Swift build behind
+   `check-app` runs only on pushes to `main` and on PRs that change `app/**` or `.github/workflows/ci.yml`
+   (see [docs/setup/development.md](docs/setup/development.md#gates)).
 6. **Review.** Read the diff yourself. A change to the engine, the tool rules or the data format also gets a fresh
    reviewer (a person, or an agent with a clean context). When branch protection requires approvals, address
    comments with new commits and ask again after a push.
