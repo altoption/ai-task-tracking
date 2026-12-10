@@ -2,6 +2,7 @@ import { afterAll, describe, expect, test } from 'bun:test'
 import { chmod, copyFile, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { macTest } from '../macos'
 
 /**
  * scripts/lib.sh, function by function, in `bash` with a temp HOME and stubs first on PATH. "Running apps" are
@@ -95,13 +96,13 @@ describe('scripts/lib.sh', () => {
     expect(sh('abs_path /').out.trim()).toBe('/')
   })
 
-  test('canon_dir resolves symlinked folders (as ps reports them) and leaves a missing path as is', async () => {
+  macTest('canon_dir resolves symlinked folders (as ps reports them) and leaves a missing path as is', async () => {
     const { sh } = await sandbox()
     expect(sh('canon_dir /tmp').out.trim()).toBe('/private/tmp')
     expect(sh('canon_dir /no/such/dir').out.trim()).toBe('/no/such/dir')
   })
 
-  test('app_pids matches the exact bundle path, not another copy, a prefix-sharing folder or the name', async () => {
+  macTest('app_pids matches the exact bundle path, not another copy, a prefix-sharing folder or the name', async () => {
     const sb = await sandbox()
     const mine = await sb.fakeApp('a')
     const other = await sb.fakeApp('b')
@@ -113,7 +114,7 @@ describe('scripts/lib.sh', () => {
     for (const p of [po, pt]) p.kill()
   })
 
-  test('quit_app quits only the copy at the given path and waits for it', async () => {
+  macTest('quit_app quits only the copy at the given path and waits for it', async () => {
     const sb = await sandbox()
     const mine = await sb.fakeApp('scratch')
     const live = await sb.fakeApp('live')
@@ -129,7 +130,7 @@ describe('scripts/lib.sh', () => {
     pl.kill()
   })
 
-  test('quit_app gives up (exit 1) when the app does not quit in time', async () => {
+  macTest('quit_app gives up (exit 1) when the app does not quit in time', async () => {
     const sb = await sandbox()
     const mine = await sb.fakeApp('slow')
     const p = await mine.run()
