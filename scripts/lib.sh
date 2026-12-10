@@ -61,6 +61,34 @@ should_register() {
   [ "$d" = "$(canon_dir "$HOME/Applications")" ] || [ "$d" = "$(canon_dir /Applications)" ]
 }
 
+# The app's earlier bundle ids (each is also a settings domain), newest first. An install from before a rename
+# keeps its data folder (trackerHome) there. Keep in step with LEGACY_BUNDLE_IDS in src/setup/uninstall.ts and
+# TrackerHome.legacyDomains in app/Sources/TrackerCore/TrackerHome.swift.
+AITT_LEGACY_BUNDLE_IDS=(dev.tracker.menubar com.q-pac.ai-task-tracking)
+
+# saved_tracker_home: the data folder the app remembers (trackerHome): from the current settings domain, else from
+# the newest legacy domain that has one. Prints nothing when none does. Reads only; callers save it.
+saved_tracker_home() {
+  local d v
+  for d in "$AITT_BUNDLE_ID" "${AITT_LEGACY_BUNDLE_IDS[@]}"; do
+    v="$(defaults read "$d" trackerHome 2>/dev/null || true)"
+    if [ -n "$v" ]; then printf '%s\n' "$v"; return 0; fi
+  done
+}
+
+# install_tracker_home APP_DIR: the data folder an install into APP_DIR uses: $AITT_HOME, else the one the app
+# remembers (saved_tracker_home, legacy domains included), else ~/AITaskTracking; absolute. When should_register
+# APP_DIR, it is saved as the app's trackerHome in the current domain (so a legacy value is adopted there).
+# Creates no folder.
+install_tracker_home() {
+  local home="${AITT_HOME:-}"
+  [ -n "$home" ] || home="$(saved_tracker_home)"
+  [ -n "$home" ] || home="$HOME/AITaskTracking"
+  home="$(abs_path "$home")"
+  if should_register "$1"; then defaults write "$AITT_BUNDLE_ID" trackerHome -string "$home"; fi
+  printf '%s\n' "$home"
+}
+
 # Ask one process to quit (like the Dock's Quit) by process id: argv = pid, app bundle path, optional "check".
 # It quits only when that process's bundle is exactly the given path, so another copy of the app (same bundle id,
 # another folder) is never asked. Prints none | other:<path> | ok. Keep identical to QUIT_APP_JXA in

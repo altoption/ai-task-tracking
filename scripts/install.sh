@@ -59,9 +59,9 @@ echo "building app…"
 build_app "$ROOT" "$APP_DIR"
 AITT="$APP/Contents/Resources/aitt"
 
-HOME_DIR="$(abs_path "${AITT_HOME:-$(defaults read "$AITT_BUNDLE_ID" trackerHome 2>/dev/null || echo "$HOME/AITaskTracking")}")"
+# Also adopts a data folder saved under one of the app's earlier bundle ids (lib.sh).
+HOME_DIR="$(install_tracker_home "$APP_DIR")"
 if should_register "$APP_DIR"; then
-  defaults write "$AITT_BUNDLE_ID" trackerHome -string "$HOME_DIR"
   # A first install only: the user may have turned Launch at Login off since.
   if [ "${SKIP_LOGIN_ITEM:-}" != 1 ] && [ "$FIRST_INSTALL" = 1 ]; then
     defaults write "$AITT_BUNDLE_ID" enableLoginItemOnLaunch -bool true

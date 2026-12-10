@@ -25,6 +25,24 @@ import {
 const LSREGISTER = '/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister'
 /** The app's bundle id, which is also its UserDefaults domain. */
 export const BUNDLE_ID = 'io.github.altoption.ai-task-tracking'
+/**
+ * The app's earlier bundle ids (each also a UserDefaults domain), newest first: an install from before a rename keeps
+ * its data folder (trackerHome) there. Keep in step with AITT_LEGACY_BUNDLE_IDS in scripts/lib.sh and
+ * TrackerHome.legacyDomains in app/Sources/TrackerCore/TrackerHome.swift.
+ */
+export const LEGACY_BUNDLE_IDS = ['dev.tracker.menubar', 'com.q-pac.ai-task-tracking'] as const
+
+/**
+ * The data folder the app remembers (trackerHome) and the settings domain it was read from: the current domain, else
+ * the newest legacy domain that has one. Null when none does.
+ */
+export async function savedTrackerHome(env: Record<string, string | undefined>): Promise<{ home: string, domain: string } | null> {
+  for (const domain of [BUNDLE_ID, ...LEGACY_BUNDLE_IDS]) {
+    const r = await run(['defaults', 'read', domain, 'trackerHome'], env)
+    if (r.code === 0 && r.out) return { home: r.out, domain }
+  }
+  return null
+}
 
 const LIST_LOGIN_ITEMS = `tell application "System Events"
   set out to ""
@@ -129,8 +147,9 @@ export async function runUninstall(opts: UninstallOptions, io: SetupIO): Promise
   const { env, userHome } = opts
   const app = opts.app.replace(/\/$/, '')
   const show = (p: string) => tilde(p, userHome)
-  const dataHome = aittEnv('HOME', env) || (await run(['defaults', 'read', BUNDLE_ID, 'trackerHome'], env)).out.trim()
-    || join(userHome, DEFAULT_HOME_DIR)
+  const fromEnv = aittEnv('HOME', env)
+  const saved = fromEnv ? null : await savedTrackerHome(env)
+  const dataHome = fromEnv || saved?.home || join(userHome, DEFAULT_HOME_DIR)
   const refusal = await appPathRefusal(app, userHome, dataHome)
   if (refusal) { io.log(`✗ Not uninstalling: ${refusal}. Nothing was changed.`); return 2 }
   const binaries = bundleBinaries(app)
@@ -145,6 +164,8 @@ export async function runUninstall(opts: UninstallOptions, io: SetupIO): Promise
     if (!io.interactive) { io.log('✗ Not uninstalling: run it in a terminal to confirm, or pass --yes.'); return 2 }
     if (!/^y(es)?$/i.test((await io.ask('Uninstall AI Task Tracking? [y/N]', 'n')).trim())) { io.log('Nothing was changed.'); return 1 }
   }
+  // A data folder found under an earlier bundle id is saved in the current domain, as the installer and the app do.
+  if (saved && saved.domain !== BUNDLE_ID) await run(['defaults', 'write', BUNDLE_ID, 'trackerHome', '-string', saved.home], env)
 
   // 1. The app must be gone before its bundle is removed.
   if (!(await quitApp(app, env, io, opts.quitTimeoutMs))) {
