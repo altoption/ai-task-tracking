@@ -24,6 +24,7 @@ The data folder's `config.yml`. A missing key takes its default; unknown top-lev
 | `nextNumber` | {} | Project key → the next issue number. Maintained by the engine. |
 | `theme` | "graphite" | The UI theme, the same in the browser and the app window: `graphite`, `dark`, `light`, `system` (Match macOS), `midnight`, `plum`, `paper`, `high-contrast`, or the id of a theme file in `themes/` (`themes/ocean.yml` is `ocean`). Without a `theme`, and for an unknown id, the UI shows Graphite. Set it from Settings ▸ Appearance, the sidebar's theme menu or ⌘K ▸ Theme; see the Themes guide. |
 | `hiddenProjects` | [] | Project slugs hidden from the app window, the browser UI and the menu bar (`_none` is the issues without a project). They appear nowhere except by direct link: not in the sidebar, lists, Home, saved views, the board, the activity feed, counts (a visible epic's sub-issue count and progress leave them out), filter and group options, search, Needs you or quick capture, and no notifications; a visible issue names a hidden child, parent, blocker or related issue by id only. A direct link (`#/issue/ID`, `aitt://issue/ID`, the project page) or an exact id in ⌘K still opens them, and agents see no change. Set it from Settings ▸ Projects (the only place for `_none`) or a project page's Hide project / Unhide. A view setting, not access control: the endpoint turns away requests marked as an agent's, a header check rather than enforcement. A slug that names no project is ignored. |
+| `titleMaxLength` | 70 | The longest issue title, in characters, an agent may write with `save_issue` / `save_issues`: a create or a title change over it is refused with a message telling the agent to shorten it and move detail into the description, and nothing is written. Edits in the app or browser UI and titles already stored are not checked. A missing or invalid value (not a positive whole number) takes the default. |
 
 ## Default statuses
 
@@ -49,4 +50,5 @@ ci: {"enabled":true,"refreshMinutes":2}
 nextNumber: {}
 theme: "graphite"
 hiddenProjects: []
+titleMaxLength: 70
 ```

@@ -19,6 +19,9 @@ export const DEFAULT_STATUSES: StatusDef[] = [
   { name: 'Duplicate', type: 'duplicate', color: '#95a2b3' },
 ]
 
+/** Default for `titleMaxLength`: a short noun phrase fits; a sentence with evidence doesn't. */
+export const DEFAULT_TITLE_MAX_LENGTH = 70
+
 export function defaultConfig(): Config {
   return {
     port: 7477,
@@ -30,6 +33,7 @@ export function defaultConfig(): Config {
     nextNumber: {},
     theme: DEFAULT_THEME,
     hiddenProjects: [],
+    titleMaxLength: DEFAULT_TITLE_MAX_LENGTH,
   }
 }
 
@@ -57,6 +61,7 @@ This is the user's issue tracker on this Mac. Your repo (or folder) and branch a
 - Every issue needs a project (omit it and your repo's mapped project is used) and one type label, plus a scope label if the workspace uses scope labels (see list_issue_labels). Type labels: Bug, Feature, Improvement, Task. Priority: 1 urgent, 2 high, 3 medium, 4 low.
 - Multi-step work = an epic with one child per step, created in ONE call; chain the steps with blockedBy:
   \`save_issues({ issues: [ { ref: "epic", title: "Epic: …", labels: ["Feature"] }, { ref: "s1", parentId: "ref:epic", title: "Step 1: …", labels: ["Task"] }, { parentId: "ref:epic", title: "Step 2: …", labels: ["Task"], blockedBy: ["ref:s1"] } ] })\`
+- Title: a short noun phrase naming the problem or outcome, at most 70 characters (\`titleMaxLength\` in config.yml); no evidence or conditions, those go in the description. A longer title is refused.
 - Description: the ask, context, acceptance criteria; decisions under a \`## Decided\` heading (dated).
 - Milestones: only for a set of issues in ONE project that must ship together toward a dated or named outcome (a release, a pilot, a demo/customer date). Create one with \`save_milestone\` (targetDate when known) only when the user names that outcome; assign the children, not just the epic, with \`milestone\`. Not for breaking work down (epics), categorising (labels) or across projects; never invent one — ask.
 
@@ -188,7 +193,7 @@ async function patchYamlFile(path: string, obj: Record<string, unknown>, default
 
 // ---------- config ----------
 
-const CONFIG_KEYS = ['port', 'statuses', 'workspaces', 'needsYou', 'stalled', 'ci', 'nextNumber', 'theme', 'hiddenProjects']
+const CONFIG_KEYS = ['port', 'statuses', 'workspaces', 'needsYou', 'stalled', 'ci', 'nextNumber', 'theme', 'hiddenProjects', 'titleMaxLength']
 
 /** `hiddenProjects`: a list of slugs, trimmed and deduplicated; anything else (a string, numbers, empties) is dropped. */
 function normalizeHidden(raw: unknown): string[] {
@@ -196,6 +201,11 @@ function normalizeHidden(raw: unknown): string[] {
   const out: string[] = []
   for (const x of raw) if (typeof x === 'string' && x.trim() && !out.includes(x.trim())) out.push(x.trim())
   return out
+}
+
+/** `titleMaxLength`: a positive whole number; anything else (missing, 0, text, a fraction) takes the default. */
+function normalizeTitleMax(raw: unknown): number {
+  return typeof raw === 'number' && Number.isInteger(raw) && raw > 0 ? raw : DEFAULT_TITLE_MAX_LENGTH
 }
 
 export async function readConfig(root: string): Promise<Config> {
@@ -212,6 +222,7 @@ export async function readConfig(root: string): Promise<Config> {
     nextNumber: raw.nextNumber ?? d.nextNumber,
     theme: typeof raw.theme === 'string' && raw.theme.trim() ? raw.theme.trim() : d.theme,
     hiddenProjects: normalizeHidden(raw.hiddenProjects),
+    titleMaxLength: normalizeTitleMax(raw.titleMaxLength),
     ...(extra ? { extra } : {}),
   }
 }

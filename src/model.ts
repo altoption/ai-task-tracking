@@ -75,5 +75,7 @@ export interface Config {
    * bar (src/engine/hidden.ts). Agents still see them; direct links still open them. Unknown slugs are ignored.
    */
   hiddenProjects: string[]
+  /** Longest issue title an agent may write (src/tools/rules.ts `titleTooLong`); the owner's edits are not limited. */
+  titleMaxLength: number
   extra?: Record<string, unknown> // unknown top-level keys, preserved
 }
