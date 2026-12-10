@@ -168,6 +168,10 @@ It is not added to the sidebar's **Views** list unless you star it; a starred on
 "View · Project". The command bar (⌘K) finds it under the same name. **Save view** anywhere else (All issues, a
 filter you built) saves a system-wide view, listed in the sidebar.
 
+**Delete** in a saved view's header removes the view after you confirm: its `views/<slug>.yml` file goes (the data
+folder's git history keeps it) and the view leaves the sidebar and the project tabs. A project's view returns you to
+the project page, any other view to All issues. **Cancel** changes nothing. Agents can't delete views.
+
 In the file, a project's view is an ordinary `views/<slug>.yml` with a `project: <project slug>` line. Remove the
 line and the view is system-wide; a view whose project no longer exists is listed as system-wide too.
 
@@ -182,7 +186,7 @@ The app adds four saved views to your data folder the first time the engine star
 
 They use the status names in your `config.yml` when they are added; if you rename a status later, edit the view too.
 They are ordinary files in `views/`: change
-one and save it, or delete its `.yml` file and it stays deleted. A view you already have with the same file name or the
+one and save it, or delete it (**Delete** in its header, or remove its `.yml` file) and it stays deleted. A view you already have with the same file name or the
 same name is left as it is, and that default isn't added. `views/.default-views-offered` lists what has been offered;
 remove a line to be offered that view again at the next start.
 

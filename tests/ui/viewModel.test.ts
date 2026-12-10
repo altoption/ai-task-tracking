@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import type { IssueSummary, StatusDef, View } from '../../src/model'
-import { applyView, dependencyOrder, ORDERINGS, dropPatch, listRows, swimlanes, timeInStatus, viewFromQuery, viewToQuery, type ViewState } from '../../ui/viewModel'
+import { applyView, dependencyOrder, ORDERINGS, dropPatch, listRows, routeAfterDeleteView, swimlanes, timeInStatus, viewFromQuery, viewToQuery, type ViewState } from '../../ui/viewModel'
 
 const statuses: StatusDef[] = [
   { name: 'Backlog', type: 'backlog', color: '#bec2c8' }, { name: 'Todo', type: 'unstarted', color: '#e2e2e2' },
@@ -342,4 +342,9 @@ describe('rolling closed window (filter.closedWithinDays)', () => {
     // A status filter still ignores display.completed.
     expect(applyView(set, { filter: { status: ['Done'] }, display: display({ completed: 'day' }) }, ctx).total).toBe(2)
   })
+})
+
+test('routeAfterDeleteView: a project view goes back to its project, any other to All issues', () => {
+  expect(routeAfterDeleteView('website')).toEqual({ name: 'project', slug: 'website' })
+  expect(routeAfterDeleteView(undefined)).toEqual({ name: 'issues' })
 })

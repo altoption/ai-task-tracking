@@ -44,7 +44,7 @@ The default rules, in short:
 | A new issue without a project | the project mapped to its repo is used; an unmapped repo gets its own project (own id prefix) |
 | Done/Waiting/Canceled/Duplicate without an explanation | an error asking for `comment` |
 | Parent/blocker cycles, unknown ids | an error naming the cycle or the ids |
-| Delete, save_view, set_plan next/later | refused (yours, from the app) |
+| Delete, save_view, delete_view, set_plan next/later | refused (yours, from the app) |
 | A stale description edit with `baseDescription` | refused; re-read and re-apply |
 
 ## Repo → project mapping

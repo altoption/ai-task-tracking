@@ -462,6 +462,20 @@ export class Store {
     })
   }
 
+  /** Delete a saved view (`views/<slug>.yml`). Throws if there is no view with that slug; a file already gone is fine. */
+  async deleteView(slug: string): Promise<View> {
+    const v = this.views.find((x) => x.slug === slug)
+    if (!v) throw new Error(`deleteView: no view "${slug}"`)
+    const path = join(this.root, 'views', `${slug}.yml`)
+    return this.enqueue(path, async () => {
+      await unlink(path).catch((e) => { if (!isMissing(e)) throw e })
+      this.own.delete(path)
+      this.views = this.views.filter((x) => x.slug !== slug)
+      this.emit({ kind: 'meta', note: `delete view ${slug}` })
+      return v
+    })
+  }
+
   /**
    * Add the default views this folder hasn't been offered yet, as ordinary files, and record them in the marker so a
    * deleted one stays deleted. An existing file or view name wins and counts as offered. Never rejects: what fails is

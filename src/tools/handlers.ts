@@ -417,6 +417,13 @@ const handlers: Record<string, Handler> = {
     if (view.favorite === false) delete view.favorite
     return s.saveView(view)
   },
+
+  async delete_view(s, a: Args<'delete_view'>, { actor }) {
+    assertOwner(actor, 'Deleting views')
+    if (!s.views.some((v) => v.slug === a.slug)) throw new ToolError(`No saved view '${a.slug}'. It may already be deleted.`)
+    const v = await s.deleteView(a.slug)
+    return { deleted: v.slug }
+  },
 }
 
 // ---------- entry point ----------
