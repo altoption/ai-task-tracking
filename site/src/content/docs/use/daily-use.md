@@ -154,9 +154,10 @@ how many before you confirm (see [Closing a parent and its sub-issues](#closing-
 
 ### Adding an issue from a list
 
-**+ New issue** is in the toolbar of every list and board, and on each status group of a list. From a project's page,
-or a view of one project, the new issue starts in that project; from a status group it starts in that status. **C**
-opens the same dialog from anywhere.
+**+ New issue** is in the toolbar of every list and board, on each status group of a list, and in each column header
+of a board grouped by status. From a project's page, or a view of one project, the new issue starts in that project;
+from a status group or column it starts in that status, and creating it takes you back to the list or board, where it
+shows in that group or column. **C** opens the same dialog from anywhere.
 
 ### Views of one project
 

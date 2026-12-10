@@ -839,6 +839,7 @@ span.tree-toggle { transform: none; }
 .board-head, .lane-cells { display: grid; gap: 8px; }
 .board-head { position: sticky; top: 0; z-index: 2; background: var(--panel); padding: 10px 0 6px; }
 .board-colhead { display: flex; align-items: center; gap: 8px; padding: 6px 10px; font-weight: 500; }
+.board-colhead .group-add { margin-left: auto; }
 .board-colhead .count, .lane-head .count, .hidden-col .count { color: var(--muted); font-weight: 400; }
 .lane { background: var(--lane); border-radius: 8px; }
 .lane-head {

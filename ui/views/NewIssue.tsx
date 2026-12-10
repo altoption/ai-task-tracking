@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { callTool, listedProjects, useScope, useTracker } from '../client'
-import { navigate } from '../router'
+import { navigate, type Route } from '../router'
 import { PRIORITIES } from '../components/icons'
 import { Modal } from '../components/Modal'
 
@@ -14,10 +14,23 @@ export function newIssueArgs(f: { title: string; project: string; labels: string
 }
 
 /**
- * `parent` (from `#/new?parent=Q-269`, the issue page's "Add sub-issue") prefills the parent and its project; creating
- * then returns to the parent. `project` and `status` (a list's "New issue") prefill those fields.
+ * Where the dialog goes once the issue is created. From a status group of a list or a board column (`status` set, over
+ * a list page) it returns to that page, where the new issue now shows in its group or column; from a parent's "Add
+ * sub-issue" to the parent; otherwise to the new issue.
  */
-export function NewIssueDialog({ onClose, parent: parentId, project: fromProject, status: fromStatus }: { onClose: () => void; parent?: string; project?: string; status?: string }) {
+export function routeAfterCreate(o: { id: string; parentId?: string; parent: string; status?: string; background?: Route }): Route {
+  if (o.parentId && o.parent.trim().toUpperCase() === o.parentId) return { name: 'issue', id: o.parentId }
+  const bg = o.background
+  if (o.status && bg && (bg.name === 'issues' || bg.name === 'view' || bg.name === 'project')) return bg
+  return { name: 'issue', id: o.id }
+}
+
+/**
+ * `parent` (from `#/new?parent=Q-269`, the issue page's "Add sub-issue") prefills the parent and its project; creating
+ * then returns to the parent. `project` and `status` (a list group's or board column's "New issue") prefill those fields;
+`background` is the page under the dialog (see `routeAfterCreate`).
+ */
+export function NewIssueDialog({ onClose, parent: parentId, project: fromProject, status: fromStatus, background }: { onClose: () => void; parent?: string; project?: string; status?: string; background?: Route }) {
   const state = useTracker()
   const scope = useScope()
   const parentProject = parentId ? state.issues.get(parentId)?.project : undefined
@@ -59,7 +72,7 @@ export function NewIssueDialog({ onClose, parent: parentId, project: fromProject
     setBusy(true); setError('')
     try {
       const out = await callTool<{ id: string }>('save_issue', newIssueArgs({ title, project, labels: pending, status, priority, parent, description }))
-      navigate({ name: 'issue', id: parentId && parent.trim().toUpperCase() === parentId ? parentId : out.id })
+      navigate(routeAfterCreate({ id: out.id, parentId, parent, status: fromStatus, background }))
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
       setBusy(false)

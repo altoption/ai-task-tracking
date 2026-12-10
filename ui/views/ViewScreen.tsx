@@ -154,7 +154,7 @@ export function ViewScreen({ title, icon, saved, defaults, base, locked, query, 
       {!state.ready ? <div className="view-empty muted">Loading…</div>
         : outOfScope > 0 ? <div className="view-empty muted">No issues here in the current workspace — {outOfScope} {outOfScope === 1 ? 'issue matches' : 'issues match'} in all workspaces. <button className="ghost-btn inline" onClick={() => setScope({ kind: 'all' })}>Show all workspaces</button></div>
         : current.display.layout === 'board'
-          ? <BoardView groups={result.groups} hidden={result.hidden} display={current.display} ctx={ctx} config={state.config} cells={cells} onDrop={onDrop} />
+          ? <BoardView groups={result.groups} hidden={result.hidden} display={current.display} ctx={ctx} config={state.config} cells={cells} onDrop={onDrop} {...(newProject ? { project: newProject } : {})} />
           : <ListView groups={result.groups} display={current.display} byId={byId} config={state.config} cells={cells} {...(newProject ? { project: newProject } : {})} />}
       {family.dialog}
       {toast && <div className="toast" role="alert">{toast}<button className="icon-button" aria-label="Dismiss" onClick={() => setToast('')}>×</button></div>}
