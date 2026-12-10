@@ -1,8 +1,9 @@
 import { describe, expect, setSystemTime, test } from 'bun:test'
+import { existsSync } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Actor } from '../../src/model'
-import { Store } from '../../src/engine/store'
+import { Store, type ChangeEvent } from '../../src/engine/store'
 import { callTool, ToolError, type ToolCtx } from '../../src/tools/handlers'
 import { toolSchemas } from '../../src/tools/schemas'
 import { miniCopy } from '../engine/helpers'
@@ -25,7 +26,7 @@ describe('tool schemas', () => {
       'save_issue', 'get_issue', 'list_issues', 'save_comment', 'list_comments', 'list_projects', 'get_project',
       'save_project', 'list_issue_statuses', 'list_issue_labels', 'save_issue_label', 'list_milestones',
       'save_milestone', 'save_document', 'get_document', 'list_teams', 'save_issues', 'search', 'whats_next',
-      'get_tree', 'delete_issue', 'save_view', 'set_plan', 'toggle_task',
+      'get_tree', 'delete_issue', 'save_view', 'delete_view', 'set_plan', 'toggle_task',
     ]) {
       const t = toolSchemas[name]
       expect(t, name).toBeDefined()
@@ -542,6 +543,27 @@ describe('project and meta tools', () => {
     expect(v.slug).toBe('open-bugs')
     expect(s.views.find((x) => x.slug === 'open-bugs')?.filter).toEqual({ labels: ['Bug'] })
     expect(await readFile(join(root, 'views/open-bugs.yml'), 'utf8')).toContain('Open bugs')
+  })
+
+  test('delete_view removes the file and the view (UI); an unknown slug is refused', async () => {
+    const { root, s, call } = await setup()
+    const display = { layout: 'list', groupBy: 'status', orderBy: 'priority', showSubIssues: true, properties: ['id'] }
+    const p = [...s.projects.values()][0]!
+    await call('save_view', { name: 'Open bugs', filter: { labels: ['Bug'] }, display }, youCtx)
+    const pv = await call('save_view', { name: 'Backlog', project: p.slug, filter: {}, display }, youCtx)
+    const events: ChangeEvent[] = []
+    s.on((e) => events.push(e))
+    expect(await call('delete_view', { slug: 'open-bugs' }, youCtx)).toEqual({ deleted: 'open-bugs' })
+    expect(existsSync(join(root, 'views/open-bugs.yml'))).toBe(false)
+    expect(s.views.some((v) => v.slug === 'open-bugs')).toBe(false)
+    expect(events).toContainEqual({ kind: 'meta', note: 'delete view open-bugs' })
+    // A project's view goes the same way; the others stay.
+    await call('delete_view', { slug: pv.slug }, youCtx)
+    expect(existsSync(join(root, `views/${pv.slug}.yml`))).toBe(false)
+    expect(s.views.some((v) => v.slug === pv.slug)).toBe(false)
+    await expect(call('delete_view', { slug: 'open-bugs' }, youCtx)).rejects.toThrow(/No saved view 'open-bugs'/)
+    await expect(call('delete_view', { slug: '../config' }, youCtx)).rejects.toThrow(/Invalid arguments/)
+    expect(existsSync(join(root, 'config.yml'))).toBe(true)
   })
 
   test('save_view without slug refuses a name whose slug is taken; with slug it updates', async () => {

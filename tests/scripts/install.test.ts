@@ -2,6 +2,7 @@ import { afterAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { chmod, copyFile, lstat, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { macDescribe, macTest } from '../macos'
 
 /**
  * install.sh's checks and plan, run as --dry-run (and the paths that stop before changing anything) with a temp
@@ -115,7 +116,7 @@ describe('install.sh --dry-run', () => {
     expect(r.out).toMatch(/Release\s+no release\s+build from source/)
   })
 
-  test('an upgrade is shown as one', async () => {
+  macTest('an upgrade is shown as one', async () => {
     const sb = await sandbox()
     await mkdir(join(sb.apps, 'AI Task Tracking.app/Contents'), { recursive: true })
     await writeFile(join(sb.apps, 'AI Task Tracking.app/Contents/Info.plist'),
@@ -141,7 +142,7 @@ describe('install.sh when piped', () => {
 })
 
 describe('install.sh stops before changing anything', () => {
-  test('without --yes and without a terminal it refuses (exit 1)', async () => {
+  macTest('without --yes and without a terminal it refuses (exit 1)', async () => {
     const sb = await sandbox()
     const r = await sb.clone([])
     expect(r.code).toBe(1)
@@ -311,7 +312,7 @@ async function e2e(opts: { appsInHome?: boolean; aitt?: string } = {}) {
 }
 
 describe('install.sh release path (end to end, nothing built)', () => {
-  test('upgrade: quits only the copy in AITT_APP_DIR, swaps the new app in, runs setup; scratch writes no settings', async () => {
+  macTest('upgrade: quits only the copy in AITT_APP_DIR, swaps the new app in, runs setup; scratch writes no settings', async () => {
     const t = await e2e()
     await bundle(t.apps, '0.0.9')
     const old = await running(t.app)
@@ -336,13 +337,13 @@ describe('install.sh release path (end to end, nothing built)', () => {
     expect(await exists(join(t.home, '.claude/skills/ai-task-tracking'))).toBe(false)
   })
 
-  test('scratch with --connect: the named tools are connected', async () => {
+  macTest('scratch with --connect: the named tools are connected', async () => {
     const t = await e2e()
     expect((await t.install(['--yes', '--no-launch', '--connect', 'gemini'])).code).toBe(0)
     expect(await readFile(join(t.home, '.gemini/settings.json'), 'utf8')).toContain('ai-task-tracking')
   })
 
-  test('post_install in ~/Applications: stores an absolute trackerHome, asks for launch at login, registers the app', async () => {
+  macTest('post_install in ~/Applications: stores an absolute trackerHome, asks for launch at login, registers the app', async () => {
     const t = await e2e({ appsInHome: true })
     const r = await t.install(['--yes', '--no-launch'], { AITT_HOME: 'rel/data/' })
     expect(r.code).toBe(0)
@@ -354,7 +355,7 @@ describe('install.sh release path (end to end, nothing built)', () => {
     expect(await readFile(join(t.home, '.gemini/settings.json'), 'utf8')).toContain('ai-task-tracking')
   })
 
-  test('a release that fails verification falls back to source; when that build fails the old app stays', async () => {
+  macTest('a release that fails verification falls back to source; when that build fails the old app stays', async () => {
     const t = await e2e()
     await bundle(t.apps, '0.0.9')
     const r = await t.install(['--yes', '--no-launch'], { SPCTL_EXIT: '3' })
@@ -366,7 +367,7 @@ describe('install.sh release path (end to end, nothing built)', () => {
     expect(await t.leftovers()).toEqual([])
   })
 
-  test('a zip that does not match its .sha256 is not installed', async () => {
+  macTest('a zip that does not match its .sha256 is not installed', async () => {
     const t = await e2e()
     await writeFile(`${t.zip}.sha256`, `${'0'.repeat(64)}  AI-Task-Tracking-0.1.0-macos.zip\n`)
     const r = await t.install(['--yes', '--no-launch'])
@@ -376,7 +377,7 @@ describe('install.sh release path (end to end, nothing built)', () => {
     expect(await t.leftovers()).toEqual([])
   })
 
-  test.each([['TERM', 143], ['INT', 130], ['HUP', 143]])('%s between the renames: the old app goes back and is reopened', async (sig, code) => {
+  macTest.each([['TERM', 143], ['INT', 130], ['HUP', 143]])('%s between the renames: the old app goes back and is reopened', async (sig, code) => {
     const t = await e2e()
     await bundle(t.apps, '0.0.9')
     await running(t.app)
@@ -387,7 +388,7 @@ describe('install.sh release path (end to end, nothing built)', () => {
     expect(await t.leftovers()).toEqual([])
   })
 
-  test('interrupted and the old app cannot be put back: it is kept and the output says where', async () => {
+  macTest('interrupted and the old app cannot be put back: it is kept and the output says where', async () => {
     const t = await e2e()
     await bundle(t.apps, '0.0.9')
     const r = await t.install(['--yes', '--no-launch'], { MV_SIGNAL: 'TERM', MV_READONLY: '1', MV_APP: t.app })
@@ -400,7 +401,7 @@ describe('install.sh release path (end to end, nothing built)', () => {
     expect(await exists(t.app)).toBe(false)
   })
 
-  test.each(['aside', 'new'])('the %s rename fails after quitting: the old app stays and is reopened', async (fail) => {
+  macTest.each(['aside', 'new'])('the %s rename fails after quitting: the old app stays and is reopened', async (fail) => {
     const t = await e2e()
     await bundle(t.apps, '0.0.9')
     const old = await running(t.app)
@@ -411,7 +412,7 @@ describe('install.sh release path (end to end, nothing built)', () => {
     expect(await t.calls()).toContain(`open ${t.app}`)
   })
 
-  test('a failed rename with --no-launch does not reopen the app', async () => {
+  macTest('a failed rename with --no-launch does not reopen the app', async () => {
     const t = await e2e()
     await bundle(t.apps, '0.0.9')
     await running(t.app)
@@ -419,7 +420,7 @@ describe('install.sh release path (end to end, nothing built)', () => {
     expect((await t.calls()).some((c) => c.startsWith('open'))).toBe(false)
   })
 
-  describe('the install lock', () => {
+  macDescribe('the install lock', () => {
     const locked = async (pid: string) => {
       const t = await e2e()
       await bundle(t.apps, '0.0.9')
@@ -459,7 +460,7 @@ describe('install.sh release path (end to end, nothing built)', () => {
     })
   })
 
-  test('a release that does not run falls back to source; when that build fails the old app is neither quit nor replaced', async () => {
+  macTest('a release that does not run falls back to source; when that build fails the old app is neither quit nor replaced', async () => {
     const t = await e2e({ aitt: '#!/bin/bash\nexit 1\n' })
     await bundle(t.apps, '0.0.9')
     const old = await running(t.app)
@@ -474,7 +475,7 @@ describe('install.sh release path (end to end, nothing built)', () => {
     expect(await t.leftovers()).toEqual([])
   })
 
-  describe('opening the app at the end', () => {
+  macDescribe('opening the app at the end', () => {
     const opens = async (t: Awaited<ReturnType<typeof e2e>>) => (await t.calls()).filter((c) => c.startsWith('open'))
     test('a first install opens it', async () => {
       const t = await e2e()
@@ -505,7 +506,7 @@ describe('install.sh release path (end to end, nothing built)', () => {
     })
   })
 
-  test('an upgrade in ~/Applications leaves Launch at Login alone', async () => {
+  macTest('an upgrade in ~/Applications leaves Launch at Login alone', async () => {
     const t = await e2e({ appsInHome: true })
     await bundle(t.apps, '0.0.9')
     expect((await t.install(['--yes', '--no-launch'])).code).toBe(0)
@@ -544,13 +545,13 @@ mkdir -p "$dest/AI Task Tracking.app/Contents/Resources"
     return run
   }
 
-  test('asks for Launch at Login on a first install only', async () => {
+  macTest('asks for Launch at Login on a first install only', async () => {
     const run = await dev()
     expect(await run()).toEqual(['defaults write io.github.altoption.ai-task-tracking enableLoginItemOnLaunch -bool true'])
     expect(await run()).toEqual([])
   })
 
-  test('SKIP_LOGIN_ITEM=1 skips it on a first install too', async () => {
+  macTest('SKIP_LOGIN_ITEM=1 skips it on a first install too', async () => {
     const run = await dev()
     expect(await run({ SKIP_LOGIN_ITEM: '1' })).toEqual([])
   })
@@ -602,7 +603,7 @@ _, st = os.waitpid(pid, 0)
 sys.stdout.write(out.decode('utf8', 'replace'))
 sys.exit(os.waitstatus_to_exitcode(st))
 `
-  test('no --yes: setup gets the real terminal device, asks, and the install finishes', async () => {
+  macTest('no --yes: setup gets the real terminal device, asks, and the install finishes', async () => {
     const t = await e2e()
     await writeFile(join(t.base, 'driver.py'), DRIVER)
     const p = Bun.spawn(['python3', '-I', join(t.base, 'driver.py'), INSTALL], {
@@ -619,7 +620,7 @@ sys.exit(os.waitstatus_to_exitcode(st))
 })
 
 describe('install.sh when interrupted', () => {
-  test('Ctrl-C during the quit wait: the app that was running is reopened', async () => {
+  macTest('Ctrl-C during the quit wait: the app that was running is reopened', async () => {
     const t = await e2e()
     await bundle(t.apps, '0.0.9')
     await running(t.app)
@@ -628,7 +629,7 @@ describe('install.sh when interrupted', () => {
     expect(await t.version()).toBe('0.0.9')
     expect((await t.calls()).filter((c) => c.startsWith('open'))).toEqual([`open ${t.app}`])
   })
-  test('setup exits 130 after the swap: the app that was running is reopened, once', async () => {
+  macTest('setup exits 130 after the swap: the app that was running is reopened, once', async () => {
     const t = await e2e({ aitt: '#!/bin/bash\n[ "$1" = --version ] && exit 0\nexit 130\n' })
     await bundle(t.apps, '0.0.9')
     await running(t.app)
@@ -638,7 +639,7 @@ describe('install.sh when interrupted', () => {
     expect((await t.calls()).filter((c) => c.startsWith('open'))).toEqual([`open ${t.app}`])
     expect(await exists(join(t.apps, LOCK))).toBe(false)
   })
-  test('a signal during cleanup does not stop it: the lock and stage still go', async () => {
+  macTest('a signal during cleanup does not stop it: the lock and stage still go', async () => {
     const t = await e2e()
     const r = await t.install(['--yes', '--no-launch'], { RM_SIGNAL: 'TERM' })
     expect(r.code).toBe(0)
@@ -647,7 +648,7 @@ describe('install.sh when interrupted', () => {
 })
 
 describe('install.sh cleanup', () => {
-  test('a stage folder that cannot be removed: still success, a warning, and the lock is released', async () => {
+  macTest('a stage folder that cannot be removed: still success, a warning, and the lock is released', async () => {
     const t = await e2e()
     await bundle(t.apps, '0.0.9')
     const r = await t.install(['--yes', '--no-launch'], { RM_FAIL: '1' })
@@ -670,7 +671,7 @@ describe('install.sh after a kill between the renames', () => {
   }
   const gonePid = async () => { const g = Bun.spawn(['/usr/bin/true']); await g.exited; return g.pid }
 
-  test('the rerun puts the old app back first: an upgrade, Launch at Login left alone, nothing left over', async () => {
+  macTest('the rerun puts the old app back first: an upgrade, Launch at Login left alone, nothing left over', async () => {
     const t = await e2e({ appsInHome: true })
     await stranded(t)
     await mkdir(join(t.apps, LOCK))
@@ -682,7 +683,7 @@ describe('install.sh after a kill between the renames', () => {
     expect(await t.version()).toBe('0.1.0')
     expect(await t.leftovers()).toEqual([])
   })
-  test('while another install is live, it leaves that install\'s old app alone', async () => {
+  macTest('while another install is live, it leaves that install\'s old app alone', async () => {
     const t = await e2e()
     const old = await stranded(t)
     await mkdir(join(t.apps, LOCK))
@@ -693,7 +694,7 @@ describe('install.sh after a kill between the renames', () => {
     expect(await exists(old)).toBe(true)
     expect(await exists(t.app)).toBe(false)
   })
-  describe('another install killed after this one first looked', () => {
+  macDescribe('another install killed after this one first looked', () => {
     const startingUp = async (t: Awaited<ReturnType<typeof e2e>>) => {
       await bundle(t.apps, '0.0.9')
       const stage = join(t.apps, '.aitt-install.abc123')
@@ -733,7 +734,7 @@ describe('install.sh after a kill between the renames', () => {
       expect(await exists(stage)).toBe(false)
     }, 60_000)
   })
-  test('--dry-run says so and moves nothing', async () => {
+  macTest('--dry-run says so and moves nothing', async () => {
     const t = await e2e()
     const old = await stranded(t)
     const r = await t.install(['--dry-run'])
@@ -742,7 +743,7 @@ describe('install.sh after a kill between the renames', () => {
     expect(await exists(old)).toBe(true)
     expect(await exists(t.app)).toBe(false)
   })
-  test('dead stage folders go once the lock is held, when the app is in place', async () => {
+  macTest('dead stage folders go once the lock is held, when the app is in place', async () => {
     const t = await e2e()
     await bundle(t.apps, '0.0.9')
     await stranded(t)
@@ -762,7 +763,7 @@ describe('install.sh lock details', () => {
     if (command) await writeFile(join(lock, 'command'), command)
     return { t, lock }
   }
-  test('a stale lock taken over just after we looked is not deleted', async () => {
+  macTest('a stale lock taken over just after we looked is not deleted', async () => {
     const gone = Bun.spawn(['/usr/bin/true'])
     await gone.exited
     const { t, lock } = await locked(`${gone.pid}\n`)
@@ -772,22 +773,22 @@ describe('install.sh lock details', () => {
     expect(await readFile(join(lock, 'pid'), 'utf8')).toContain(String(process.pid))
     expect(await t.version()).toBe('0.0.9')
   })
-  test('the refusal names the lock', async () => {
+  macTest('the refusal names the lock', async () => {
     const { t, lock } = await locked(`${process.pid}\n`)
     expect((await t.install(['--yes', '--no-launch'])).out).toContain(lock)
   })
-  test('a pid reused by another program does not block', async () => {
+  macTest('a pid reused by another program does not block', async () => {
     const { t, lock } = await locked(`${process.pid}\n`, 'bash some-other-command')
     expect((await t.install(['--yes', '--no-launch'])).code).toBe(0)
     expect(await exists(lock)).toBe(false)
   })
-  test('a holder we may not signal counts as alive', async () => {
+  macTest('a holder we may not signal counts as alive', async () => {
     const { t, lock } = await locked('1\n') // pid 1 is root's: kill -0 says EPERM
     const r = await t.install(['--yes', '--no-launch'])
     expect(r.code).toBe(1)
     expect(await exists(lock)).toBe(true)
   })
-  test('a real running install is seen as alive by a second one', async () => {
+  macTest('a real running install is seen as alive by a second one', async () => {
     const t = await e2e()
     await bundle(t.apps, '0.0.9')
     const marker = join(t.base, 'paused')
@@ -803,7 +804,7 @@ describe('install.sh lock details', () => {
 })
 
 describe('install.sh smoke test', () => {
-  test('a binary that hangs is stopped and the release falls back; the lock is released', async () => {
+  macTest('a binary that hangs is stopped and the release falls back; the lock is released', async () => {
     const t = await e2e({ aitt: '#!/bin/bash\nexec /bin/sleep 40\n' })
     await bundle(t.apps, '0.0.9')
     const r = await t.install(['--yes', '--no-launch'], { AITT_SMOKE_TIMEOUT: '1' }, { timeout: 20_000 })
@@ -812,7 +813,7 @@ describe('install.sh smoke test', () => {
     expect(await t.version()).toBe('0.0.9')
     expect(await exists(join(t.apps, LOCK))).toBe(false)
   })
-  test('a source build that does not run stops before the old app is quit', async () => {
+  macTest('a source build that does not run stops before the old app is quit', async () => {
     const t = await e2e()
     await bundle(t.apps, '0.0.9')
     const old = await running(t.app)

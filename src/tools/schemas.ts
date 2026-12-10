@@ -259,6 +259,11 @@ const defs = {
       project: project.optional().describe('The project the view belongs to (name or slug); it is then offered on that project\'s page. Omitted: a system-wide view, or on update, kept.'),
     }),
   },
+  delete_view: {
+    title: 'Delete view',
+    description: 'Delete a saved view: removes views/<slug>.yml. Owner only (the UI); agents are refused.',
+    input: z.object({ slug: z.string().regex(/^[a-z0-9][a-z0-9-]*$/).describe('The view\'s file name, without .yml.') }),
+  },
 } satisfies Record<string, ToolSchema>
 
 export type ToolName = keyof typeof defs
@@ -267,7 +272,7 @@ export type ToolArgs<K extends ToolName> = z.infer<(typeof defs)[K]['input']>
 export const toolSchemas: Record<string, ToolSchema> = defs
 
 /** Owner-only tools: the app's UI has them, agents never see them. */
-export const OWNER_ONLY: ReadonlySet<string> = new Set(['delete_issue', 'save_view'])
+export const OWNER_ONLY: ReadonlySet<string> = new Set(['delete_issue', 'save_view', 'delete_view'])
 
 export type SaveIssueArgs = z.infer<typeof saveIssue>
 export type BatchItemArgs = z.infer<typeof batchItem>

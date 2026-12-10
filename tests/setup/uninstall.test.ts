@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { CLAUDE_MD_LINE } from '../../src/setup/setup'
 import { QUIT_APP_JXA } from '../../src/setup/uninstall'
+import { macTest } from '../macos'
 
 /**
  * `aitt uninstall` against a temp HOME. `claude`, `osascript` and `defaults` are stubs first on PATH, the Launch
@@ -148,7 +149,7 @@ async function installed(sb: Awaited<ReturnType<typeof sandbox>>) {
 }
 
 describe('aitt uninstall', () => {
-  test('asks first: without --yes and without a terminal it changes nothing (exit 2)', async () => {
+  macTest('asks first: without --yes and without a terminal it changes nothing (exit 2)', async () => {
     const sb = await sandbox()
     await installed(sb)
     const r = await sb.uninstall([])
@@ -159,7 +160,7 @@ describe('aitt uninstall', () => {
     expect(await exists(join(sb.home, '.local/bin/aitt'))).toBe(true)
   })
 
-  test('--yes removes the app, link, skill, login item and our entries; keeps the data and everything else', async () => {
+  macTest('--yes removes the app, link, skill, login item and our entries; keeps the data and everything else', async () => {
     const sb = await sandbox()
     await installed(sb)
     const config = await readFile(join(sb.data, 'config.yml'), 'utf8')
@@ -187,7 +188,7 @@ describe('aitt uninstall', () => {
     expect((await sb.calls()).some((c) => c.startsWith('lsregister -u') && c.includes(sb.app.app))).toBe(true)
   })
 
-  test('quits only the app being removed: another copy at a different path keeps running', async () => {
+  macTest('quits only the app being removed: another copy at a different path keeps running', async () => {
     const sb = await sandbox()
     await installed(sb)
     const other = await fakeApp(join(sb.base, 'live'))
@@ -204,7 +205,7 @@ describe('aitt uninstall', () => {
     expect(await exists(other.app)).toBe(true)
   })
 
-  test("leaves what isn't ours: another ai-task-tracking server, an edited skill, a link elsewhere", async () => {
+  macTest("leaves what isn't ours: another ai-task-tracking server, an edited skill, a link elsewhere", async () => {
     const sb = await sandbox()
     await writeFile(join(sb.mcp, 'ai-task-tracking'), mcpGet('ai-task-tracking', '/opt/someone/else', 'serve'))
     await mkdir(join(sb.home, '.claude/skills/ai-task-tracking'), { recursive: true })
@@ -221,7 +222,7 @@ describe('aitt uninstall', () => {
     expect(await exists(sb.app.app)).toBe(false)
   })
 
-  test('a second run finds nothing to do and still exits 0; the data folder is never touched', async () => {
+  macTest('a second run finds nothing to do and still exits 0; the data folder is never touched', async () => {
     const sb = await sandbox()
     await installed(sb)
     expect((await sb.uninstall()).code).toBe(0)
@@ -231,7 +232,7 @@ describe('aitt uninstall', () => {
     expect(await exists(join(sb.data, 'config.yml'))).toBe(true)
   })
 
-  test('uninstall.sh runs the installed app\'s aitt uninstall (asks unless --yes; no terminal -> exit 2)', async () => {
+  macTest('uninstall.sh runs the installed app\'s aitt uninstall (asks unless --yes; no terminal -> exit 2)', async () => {
     const sb = await sandbox()
     await installed(sb)
     // The installed binary: a wrapper around this checkout's CLI.
@@ -255,7 +256,7 @@ describe('aitt uninstall', () => {
     expect(gone.out).toContain('nothing to uninstall')
   })
 
-  test('refuses a folder that is not one of our app bundles (exit 2, nothing removed)', async () => {
+  macTest('refuses a folder that is not one of our app bundles (exit 2, nothing removed)', async () => {
     const sb = await sandbox()
     await installed(sb)
     const notApp = join(sb.base, 'Projects')
@@ -275,7 +276,7 @@ describe('aitt uninstall', () => {
     expect(await exists(join(sb.home, '.local/bin/aitt'))).toBe(true)
   })
 
-  test('refuses HOME, a parent of HOME, and a parent of the data folder, even when shaped like our bundle', async () => {
+  macTest('refuses HOME, a parent of HOME, and a parent of the data folder, even when shaped like our bundle', async () => {
     const sb = await sandbox()
     await installed(sb)
     for (const app of [sb.home, sb.base, join(sb.home, '..')]) {
@@ -298,7 +299,7 @@ describe('aitt uninstall', () => {
     expect(await exists(join(sb.data, 'config.yml'))).toBe(true)
   })
 
-  test('uninstalling a second (scratch) copy leaves the registered install alone', async () => {
+  macTest('uninstalling a second (scratch) copy leaves the registered install alone', async () => {
     const sb = await sandbox()
     await installed(sb) // registered: Claude Code, link, codex + cursor, skill, CLAUDE.md -> sb.app
     const scratch = await fakeApp(join(sb.base, 'scratch'))

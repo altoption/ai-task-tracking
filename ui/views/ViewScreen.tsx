@@ -10,9 +10,10 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Filter, IssueSummary, Project } from '../../src/model'
 import { callTool, inScope, isHiddenProject, projectName, setProjectHidden, setScope, useScope, useTracker, type ViewDef } from '../client'
 import { ConceptIcon } from '../components/icons'
+import { Modal } from '../components/Modal'
 import { Popover } from '../components/Popover'
 import { href, navigate, replaceRoute, type Route } from '../router'
-import { applyView, DEFAULT_DISPLAY, dropPatch, sameView, timeInStatus, viewFromQuery, viewToQuery, type ViewState } from '../viewModel'
+import { applyView, DEFAULT_DISPLAY, dropPatch, routeAfterDeleteView, sameView, timeInStatus, viewFromQuery, viewToQuery, type ViewState } from '../viewModel'
 import { BoardView } from './BoardView'
 import { DisplayMenu } from './DisplayMenu'
 import { FilterBar, FilterMenu } from './FilterMenu'
@@ -145,6 +146,7 @@ export function ViewScreen({ title, icon, saved, defaults, base, locked, query, 
           <FilterMenu filter={current.filter} locked={locked} state={state} onChange={(filter) => update({ ...current, filter })} />
           <DisplayMenu display={current.display} labels={state.labels} changed={!sameView({ filter: {}, display: current.display }, { filter: {}, display: baseState.display })}
             onChange={(display) => update({ ...current, display })} onReset={() => update({ ...current, display: baseState.display })} />
+          {saved && <DeleteView view={saved} after={routeAfterDeleteView(saveProject)} />}
         </div>
       </header>
       <FilterBar filter={current.filter} locked={locked} state={state} onChange={(filter) => update({ ...current, filter })} />
@@ -161,6 +163,42 @@ export function ViewScreen({ title, icon, saved, defaults, base, locked, query, 
 }
 
 /** "Filtered to a hidden project": their issues aren't listed here; Unhide brings them back live. */
+/** "Delete" in a saved view's header: asks first, then removes views/<slug>.yml (owner-only `delete_view`) and leaves the page. */
+function DeleteView({ view, after }: { view: ViewDef; after: Route }) {
+  const [open, setOpen] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const cancel = useRef<HTMLButtonElement>(null)
+  useEffect(() => { if (open) cancel.current?.focus() }, [open])
+  const close = () => { if (!busy) { setOpen(false); setError('') } }
+  const del = async () => {
+    setBusy(true); setError('')
+    try {
+      await callTool('delete_view', { slug: view.slug })
+      setOpen(false)
+      navigate(after)
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)); setBusy(false) }
+  }
+  return (
+    <>
+      <button type="button" className="ghost-btn" aria-label={`Delete view ${view.name}`} onClick={() => setOpen(true)}>Delete</button>
+      {open && (
+        <Modal label={`Delete view ${view.name}`} onClose={close}>
+          <form className="dialog family-close" onSubmit={(e) => { e.preventDefault(); void del() }}>
+            <div className="dialog-head"><strong>Delete view "{view.name}"?</strong><button type="button" className="icon-button close" onClick={close} aria-label="Close">×</button></div>
+            <p className="family-close-body">Its file <code>views/{view.slug}.yml</code> is removed (git history keeps it). Issues are not changed.</p>
+            {error && <div className="form-error" role="alert">{error}</div>}
+            <div className="dialog-foot">
+              <button ref={cancel} type="button" className="ghost-btn" onClick={close}>Cancel</button>
+              <button type="submit" className="danger-btn" disabled={busy}>{busy ? 'Deleting…' : 'Delete view'}</button>
+            </div>
+          </form>
+        </Modal>
+      )}
+    </>
+  )
+}
+
 function HiddenFilterNote({ slugs, names }: { slugs: string[]; names: string[] }) {
   const [error, setError] = useState('')
   const many = slugs.length > 1
