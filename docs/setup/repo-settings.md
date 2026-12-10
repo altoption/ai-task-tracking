@@ -21,7 +21,11 @@ gh api -X PATCH "repos/$REPO" \
 
 ## Branch protection for `main`
 Requires a PR, requires the CI jobs `check` and `check-app` to pass on a branch that is up to date with `main`,
-requires linear history, and blocks force-pushes and deletion. `required_approving_review_count` is 0 so a single
+requires linear history, and blocks force-pushes and deletion. `check` runs on `ubuntu-latest`. `check-app` also runs on
+`ubuntu-latest` and reports the result of `check-app-swift`, the macOS (`macos-15`) Swift build, which runs only on
+pushes to `main` and on PRs that change `app/**` or `.github/workflows/ci.yml`; `check-app` passes when that build
+passed or was skipped and fails when it failed or was cancelled. Do not make `check-app-swift` a required check: it
+is skipped on most PRs. `required_approving_review_count` is 0 so a single
 owner can merge alone; raise it to 1 once someone else reviews (GitHub never counts the author's own approval).
 
 ```sh
