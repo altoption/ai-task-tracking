@@ -3,7 +3,8 @@
  * cells call `save_issue` (status / priority / project / labels for the column, parent / project for the row).
  * Empty columns go to a "Hidden columns" panel unless shown. Swimlanes are virtualized (10k issues by parent means
  * thousands of rows); each cell renders 50 cards, then "Show more". Cards can be selected (the box at a card's corner,
- * shift-click for a run, ⌘A, Esc) and changed together in the bulk bar, like list rows.
+ * shift-click for a run, ⌘A, Esc) and changed together in the bulk bar, like list rows. Grouped by status, each
+ * column header has "+ New issue", starting in that status (and the board's project), like a list's status groups.
  */
 import { useCallback, useMemo, useRef, useState, type DragEvent } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
@@ -18,7 +19,7 @@ import { useSelection } from './useSelection'
 
 const PAGE = 50
 
-export function BoardView({ groups, hidden, display, ctx, config, cells, onDrop }: {
+export function BoardView({ groups, hidden, display, ctx, config, cells, onDrop, project }: {
   groups: ViewGroup[]
   hidden: { key: string; label: string }[]
   display: ViewDisplay
@@ -26,6 +27,8 @@ export function BoardView({ groups, hidden, display, ctx, config, cells, onDrop 
   config: Config | null
   cells: CellCtx
   onDrop: (issue: IssueSummary, group: string, row: string, fromRow: string) => void
+  /** The one project this board is of, if any: a column's "New issue" starts in it. */
+  project?: string
 }) {
   const rowsBy = display.rowsBy && display.rowsBy !== NONE ? display.rowsBy : null
   const lanes = useMemo(() => (rowsBy ? swimlanes(groups, rowsBy, ctx, display.orderBy, !!display.showEmptyRows) : [{ key: 'all', label: '', count: 0 }]), [groups, rowsBy, ctx, display.orderBy, display.showEmptyRows])
@@ -90,6 +93,7 @@ export function BoardView({ groups, hidden, display, ctx, config, cells, onDrop 
                 <GroupIcon by={display.groupBy} group={g} config={config} />
                 <span className="group-label">{g.label}</span>
                 <span className="count">{g.issues.length}</span>
+                {display.groupBy === 'status' && <a className="ghost-btn group-add" href={href({ name: 'new', status: g.key, ...(project ? { project } : {}) })} aria-label={`New issue in ${g.label}`}><span className="plus">+</span> New issue</a>}
               </div>
             ))}
           </div>
@@ -144,7 +148,8 @@ export function BoardView({ groups, hidden, display, ctx, config, cells, onDrop 
         <aside className="hidden-cols">
           <div className="muted small">Hidden columns</div>
           {hidden.map((h) => (
-            <div key={h.key} className="hidden-col"><GroupIcon by={display.groupBy} group={h} config={config} /><span className="group-label">{h.label}</span><span className="count">0</span></div>
+            <div key={h.key} className="hidden-col"><GroupIcon by={display.groupBy} group={h} config={config} /><span className="group-label">{h.label}</span><span className="count">0</span>
+              {display.groupBy === 'status' && <a className="ghost-btn group-add" href={href({ name: 'new', status: h.key, ...(project ? { project } : {}) })} aria-label={`New issue in ${h.label}`}><span className="plus">+</span> New issue</a>}</div>
           ))}
         </aside>
       )}

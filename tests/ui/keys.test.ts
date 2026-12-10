@@ -40,3 +40,13 @@ test('switcher avatar initials', () => {
   expect(initials('web-app')).toBe('WA')
   expect(initials('Support')).toBe('SU')
 })
+
+test('after creating: back to the list or board a status group\'s "New issue" came from, else the issue', async () => {
+  const { routeAfterCreate } = await import('../../ui/views/NewIssue')
+  const board = { name: 'project', slug: 'web', view: 'board' } as const
+  expect(routeAfterCreate({ id: 'WEB-9', parent: '', status: 'Todo', background: board })).toEqual(board)
+  expect(routeAfterCreate({ id: 'WEB-9', parent: '', status: 'Todo', background: { name: 'issues', query: 'layout=board' } })).toEqual({ name: 'issues', query: 'layout=board' })
+  expect(routeAfterCreate({ id: 'WEB-9', parent: '', background: board })).toEqual({ name: 'issue', id: 'WEB-9' })
+  expect(routeAfterCreate({ id: 'WEB-9', parent: '', status: 'Todo', background: { name: 'home' } })).toEqual({ name: 'issue', id: 'WEB-9' })
+  expect(routeAfterCreate({ id: 'WEB-9', parentId: 'WEB-1', parent: 'web-1', status: 'Todo', background: board })).toEqual({ name: 'issue', id: 'WEB-1' })
+})
