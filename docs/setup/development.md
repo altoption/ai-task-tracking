@@ -30,6 +30,11 @@ Build and test details for engineers working on AI Task Tracking. The workflow (
 - `bun run check`: typecheck, UI build, `bun test`, `bash -n` + `shellcheck` on every shell script. CI runs it with
   `SKIP_PERF=1`: the 10k-issue perf test's time budgets only hold on a real Mac, so it runs locally only.
 - `bun run check:app`: Swift release build + `swift test` in `app/`. CI runs it.
+- CI (`.github/workflows/ci.yml`): `check` runs `bun run check` on `ubuntu-latest`; tests that drive macOS itself
+  skip there (`macTest` in `tests/macos.ts`), so run `bun run check` on your Mac too. The Swift build
+  (`check-app-swift`, `bun run check:app`) runs on `macos-15` only on pushes to `main` and on PRs that change `app/**`
+  or `.github/workflows/ci.yml`. The required `check-app` job is a Linux gate on its result: it passes when the
+  Swift build passed or was skipped, and fails when it failed or was cancelled.
 - One test file: `bun test tests/engine/store.test.ts`.
 
 ## Your real data is off limits

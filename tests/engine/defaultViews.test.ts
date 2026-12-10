@@ -11,6 +11,7 @@ import type { Actor, Config, Issue, View } from '../../src/model'
 import { defaultConfig, defaultViews, initFolder, OFFERED_VIEWS, readConfig, SETUP_LOCK, writeConfig } from '../../src/store/metaFiles'
 import { parseIssue, serializeIssue } from '../../src/store/issueFile'
 import { miniCopy } from './helpers'
+import { permTest } from '../macos'
 
 const you: Actor = { actor: 'you' }
 const SLUGS = ['active-by-project', 'high-priority', 'shipped-this-week', 'unblock-first']
@@ -147,7 +148,8 @@ describe('Store.seedDefaultViews', () => {
     expect(by(s.views, 'active-by-project').filter.status).toEqual(['Doing'])
   })
 
-  test('a failed write does not throw, records nothing, and is retried at the next start', async () => {
+  // Read-only folder: root bypasses the mode, so this skips under root (see permTest in tests/macos.ts).
+  permTest('a failed write does not throw, records nothing, and is retried at the next start', async () => {
     const root = await blank()
     const dir = join(root, 'views')
     await chmod(dir, 0o555)
