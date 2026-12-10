@@ -1,4 +1,6 @@
 import { describe, expect, test } from 'bun:test'
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import type { Actor } from '../../src/model'
 import { Store } from '../../src/engine/store'
 import { readConfig } from '../../src/store/metaFiles'
@@ -260,6 +262,15 @@ describe('rule 5: owner-only actions', () => {
     const view = { name: 'Mine', filter: {}, display: { layout: 'list', groupBy: 'status', orderBy: 'priority', showSubIssues: false, properties: [] } }
     await expect(call('save_view', view)).rejects.toThrow(/owner/)
     expect(s.views.some((v) => v.slug === 'mine')).toBe(false)
+  })
+
+  test('agent delete_view rejected; the file and the view stay', async () => {
+    const { root, s, call } = await setup()
+    const display = { layout: 'list', groupBy: 'status', orderBy: 'priority', showSubIssues: false, properties: [] }
+    await call('save_view', { name: 'Mine', filter: {}, display }, you)
+    await expect(call('delete_view', { slug: 'mine' })).rejects.toThrow(/Deleting views is for the owner only/)
+    expect(s.views.some((v) => v.slug === 'mine')).toBe(true)
+    expect(existsSync(join(root, 'views/mine.yml'))).toBe(true)
   })
 
   test('moving to a started status sets plan now', async () => {

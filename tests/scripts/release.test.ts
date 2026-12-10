@@ -3,6 +3,7 @@ import { chmod, copyFile, lstat, mkdir, mkdtemp, readFile, realpath, rm, writeFi
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import pkg from '../../package.json'
+import { macTest } from '../macos'
 
 /**
  * scripts/release.sh's checks, which all run before the build: stubs for `security` (identities), `xcrun`
@@ -182,7 +183,7 @@ async function pipeline() {
 const ID = 'Developer ID Application: Example Corp (TEAM123456)'
 
 describe('scripts/release.sh pipeline (stubbed tools)', () => {
-  test('signs inside-out, verifies, notarizes, staples, zips and publishes the built commit', async () => {
+  macTest('signs inside-out, verifies, notarizes, staples, zips and publishes the built commit', async () => {
     const p = await pipeline()
     const r = await p.run([pkg.version])
     expect(r.code).toBe(0)
@@ -205,7 +206,7 @@ describe('scripts/release.sh pipeline (stubbed tools)', () => {
     expect(await readFile(`${p.zip}.sha256`, 'utf8')).toContain(`AI-Task-Tracking-${pkg.version}-macos.zip`)
   })
 
-  test('a rejected notarization (status Invalid) stops before stapling, zipping and publishing, and prints the log', async () => {
+  macTest('a rejected notarization (status Invalid) stops before stapling, zipping and publishing, and prints the log', async () => {
     const p = await pipeline()
     const r = await p.run([pkg.version], { NOTARY_STATUS: 'Invalid' })
     expect(r.code).toBe(1)

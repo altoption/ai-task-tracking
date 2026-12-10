@@ -8,6 +8,7 @@ import type { FeedEvent } from '../src/engine/eventlog'
 import type { CompletedWindow, Filter, IssueSummary, LabelDef, StatusDef, View, ViewDisplay } from '../src/model'
 import { CLOSED_TYPES, closedWindowDays, filterPredicate, matchesText, statusTypeOf } from '../src/shared/filter'
 import { byIssueNumber } from './issuePage'
+import type { Route } from './router'
 
 export interface ViewCtx {
   statuses: StatusDef[]
@@ -440,4 +441,9 @@ export function timeInStatus(feed: FeedEvent[]): (i: Pick<IssueSummary, 'id' | '
   const since = new Map<string, string>()
   for (const e of feed) if (e.kind === 'status' && !since.has(e.id)) since.set(e.id, e.at) // feed is newest first
   return (i) => since.get(i.id) ?? i.updated
+}
+
+/** Where "Delete view" goes once the view is gone: a project's view back to its project page, any other to All issues. */
+export function routeAfterDeleteView(project?: string): Route {
+  return project ? { name: 'project', slug: project } : { name: 'issues' }
 }

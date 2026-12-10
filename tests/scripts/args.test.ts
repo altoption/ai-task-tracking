@@ -2,6 +2,7 @@ import { afterAll, describe, expect, test } from 'bun:test'
 import { chmod, copyFile, lstat, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { macTest } from '../macos'
 
 /**
  * Every script reads its arguments before doing anything: --help prints usage and exits 0, an unknown argument
@@ -125,7 +126,7 @@ async function devRepo(opts: { appsInHome?: boolean } = {}) {
 describe('scripts/install.sh: a scratch install leaves the agent tools alone', () => {
   // Each run starts the real CLI (setup).
   const T = 60_000
-  test('scratch AITT_APP_DIR: no Claude Code entry, no aitt link, no other tools', async () => {
+  macTest('scratch AITT_APP_DIR: no Claude Code entry, no aitt link, no other tools', async () => {
     const d = await devRepo()
     const r = await d.run()
     expect(r.code).toBe(0)
@@ -135,13 +136,13 @@ describe('scripts/install.sh: a scratch install leaves the agent tools alone', (
     expect(await exists(d.link)).toBe(false)
     expect(r.calls.some((c) => c.startsWith('defaults write') || c.startsWith('lsregister'))).toBe(false)
   }, T)
-  test('scratch with an explicit --connect: those tools are connected', async () => {
+  macTest('scratch with an explicit --connect: those tools are connected', async () => {
     const d = await devRepo()
     const r = await d.run(['--connect', 'gemini'])
     expect(r.code).toBe(0)
     expect(await readFile(d.gemini, 'utf8')).toContain('ai-task-tracking')
   }, T)
-  test('~/Applications (canonical): registers Claude Code and the link, but no other tool unless --connect names it', async () => {
+  macTest('~/Applications (canonical): registers Claude Code and the link, but no other tool unless --connect names it', async () => {
     const d = await devRepo({ appsInHome: true })
     const r = await d.run()
     expect(r.code).toBe(0)
