@@ -12,26 +12,6 @@ let watcher: { close(): void }
 let events: ChangeEvent[]
 let waiters: Array<{ pred: (e: ChangeEvent) => boolean; resolve: (e: ChangeEvent) => void }>
 
-beforeEach(async () => {
-  root = await miniCopy()
-  store = await Store.open(root)
-  events = []
-  waiters = []
-  store.on((e) => {
-    events.push(e)
-    for (const w of [...waiters]) if (w.pred(e)) { waiters.splice(waiters.indexOf(w), 1); w.resolve(e) }
-  })
-  watcher = watchFolder(store)
-  // FSEvents may replay the fixture copy that just happened; let that settle, then start clean.
-  await Bun.sleep(200)
-  events.length = 0
-})
-afterEach(async () => {
-  watcher.close()
-  await Bun.sleep(100) // let in-flight reloads/feed appends finish before the temp dir goes
-  await rm(root, { recursive: true, force: true })
-})
-
 /** Resolve with the next matching event (or reject on timeout). */
 function waitFor(pred: (e: ChangeEvent) => boolean, ms = 1000): Promise<ChangeEvent> {
   const past = events.find(pred)
@@ -45,6 +25,26 @@ function waitFor(pred: (e: ChangeEvent) => boolean, ms = 1000): Promise<ChangeEv
 const issueEvent = (id: string) => (e: ChangeEvent) => e.kind === 'issue' && e.issue.id === id
 
 describe('watchFolder', () => {
+  beforeEach(async () => {
+    root = await miniCopy()
+    store = await Store.open(root)
+    events = []
+    waiters = []
+    store.on((e) => {
+      events.push(e)
+      for (const w of [...waiters]) if (w.pred(e)) { waiters.splice(waiters.indexOf(w), 1); w.resolve(e) }
+    })
+    watcher = watchFolder(store)
+    // FSEvents may replay the fixture copy that just happened; let that settle, then start clean.
+    await Bun.sleep(200)
+    events.length = 0
+  })
+  afterEach(async () => {
+    watcher.close()
+    await Bun.sleep(100) // let in-flight reloads/feed appends finish before the temp dir goes
+    await rm(root, { recursive: true, force: true })
+  })
+
   test('external edit emits issue event within 300 ms', async () => {
     const p = issuePath(root, 'acme-app', 'Q-2')
     const text = await readFile(p, 'utf8')
@@ -133,18 +133,49 @@ describe('watchFolder', () => {
     expect(await waitFor((e) => e.kind === 'file' && e.path === 'AGENTS.md')).toEqual({ kind: 'file', path: 'AGENTS.md', deleted: true })
   })
 
-  test('ignores emacs autosaves (#x#) and Office lock files (~$x)', async () => {
-    await writeFile(join(root, '#notes.md#'), 'x')
-    await writeFile(join(root, '~$report.docx'), 'x')
-    await Bun.sleep(200)
-    expect(events).toHaveLength(0)
-  })
-
   test('close stops delivering events', async () => {
     watcher.close()
     const p = issuePath(root, 'acme-app', 'Q-2')
     await writeFile(p, (await readFile(p, 'utf8')).replace(/^title: .*$/m, 'title: After close'))
     await Bun.sleep(200)
     expect(events).toHaveLength(0)
+  })
+})
+
+/** Resolve once `log` has seen no new events for `idleMs` (capped at `maxMs`): drains late FSEvents. */
+async function settle(log: ChangeEvent[], idleMs = 150, maxMs = 2000): Promise<void> {
+  const deadline = Date.now() + maxMs
+  let seen = -1
+  while (seen !== log.length && Date.now() < deadline) {
+    seen = log.length
+    await Bun.sleep(idleMs)
+  }
+}
+
+/** Does this event name `file` anywhere (path, issue path, error path…)? */
+const mentions = (e: ChangeEvent, file: string) => JSON.stringify(e).includes(file)
+
+// Its own folder, Store and watcher (not the shared beforeEach ones): on macOS, FSEvents from an
+// earlier test's writes can arrive late and used to make "no events at all" flaky (ATT-47).
+describe('watchFolder ignores', () => {
+  test('emacs autosaves (#x#, .#x) and Office lock files (~$x)', async () => {
+    const dir = await miniCopy()
+    const own = await Store.open(dir)
+    const seen: ChangeEvent[] = []
+    own.on((e) => { seen.push(e) })
+    const w = watchFolder(own)
+    try {
+      await settle(seen) // let the fixture copy's replayed events drain before writing
+      seen.length = 0
+      const names = ['#notes.md#', '.#notes.md', '~$report.docx']
+      for (const n of names) await writeFile(join(dir, n), 'x')
+      await writeFile(join(dir, 'projects', 'support', 'issues', '#Q-9.md#'), 'x')
+      await settle(seen, 200)
+      for (const n of [...names, '#Q-9.md#']) expect(seen.filter((e) => mentions(e, n))).toEqual([])
+    } finally {
+      w.close()
+      await Bun.sleep(100)
+      await rm(dir, { recursive: true, force: true })
+    }
   })
 })
