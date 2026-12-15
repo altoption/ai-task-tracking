@@ -1,4 +1,5 @@
 import type { z } from 'zod'
+import { fixArgText } from './text'
 import { storeAttachments } from './attachments'
 import type { Actor, Filter, Issue, Project, View } from '../model'
 import { ancestors, filterIssues, home, progress, search, stalledOf, subtree, writerWorkspaces, type Tree } from '../engine/queries'
@@ -441,7 +442,7 @@ export async function callTool(store: Store, name: string, args: unknown, ctx: T
   const parsed = tool.input.safeParse(args ?? {})
   if (!parsed.success) throw new ToolError(formatIssues(name, parsed.error))
   try {
-    return await handler(store, parsed.data, ctx)
+    return await handler(store, fixArgText(parsed.data), ctx)
   } catch (e) {
     if (e instanceof ToolError) throw e
     throw new ToolError(`${name} failed: ${e instanceof Error ? e.message : String(e)}`, undefined, { cause: e })
