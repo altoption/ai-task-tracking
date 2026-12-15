@@ -3,12 +3,16 @@ const TEXT_KEYS = new Set(['description', 'comment', 'body', 'content'])
 
 /**
  * An agent that JSON-escapes its text twice sends one line with literal "\n" in it, and Markdown shows that as
- * text. Restore the line breaks when the text has none and an escaped one starts a paragraph, heading or list
- * item. Inline code (between backticks) keeps its "\n".
+ * text. Restore the line breaks when the text has none and, outside inline code, two or more escaped ones
+ * start a paragraph, heading or list item. Inline code (between backticks) keeps its "\n".
  */
 export function fixEscapedNewlines(s: string): string {
-  if (s.includes('\n') || !/\\n(\\n|#|-|\*|\d+\.)/.test(s)) return s
-  return s.split('`').map((part, i) => (i % 2 ? part : part.replace(/\\r\\n|\\n/g, '\n'))).join('`')
+  if (s.includes('\n')) return s
+  const parts = s.split('`')
+  const prose = parts.filter((_, i) => i % 2 === 0).join(' ')
+  // Two or more, so one-line prose that mentions "\n-delimited" or "\n\n" once stays as written.
+  if ((prose.match(/\\n(?=\\n|#|-|\*|\d+\.)/g) ?? []).length < 2) return s
+  return parts.map((part, i) => (i % 2 ? part : part.replace(/\\r\\n|\\n/g, '\n'))).join('`')
 }
 
 /** Apply fixEscapedNewlines to every Markdown argument, including those of each item in save_issues. */
