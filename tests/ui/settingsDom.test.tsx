@@ -9,7 +9,7 @@ import type { SettingsTab } from '../../ui/settingsModel'
 import { SettingsView } from '../../ui/views/Settings'
 
 const g = globalThis as unknown as Record<string, unknown>
-const GLOBALS = ['window', 'document', 'navigator', 'HTMLElement', 'Event', 'CustomEvent', 'KeyboardEvent', 'addEventListener', 'removeEventListener', 'dispatchEvent', 'fetch', 'webkit', 'IS_REACT_ACT_ENVIRONMENT']
+const GLOBALS = ['window', 'document', 'navigator', 'HTMLElement', 'Event', 'CustomEvent', 'KeyboardEvent', 'addEventListener', 'removeEventListener', 'dispatchEvent', 'fetch', 'webkit', 'aittBridge', 'IS_REACT_ACT_ENVIRONMENT']
 const saved = new Map(GLOBALS.map((k) => [k, Object.getOwnPropertyDescriptor(g, k)]))
 let createRoot: typeof import('react-dom/client').createRoot
 let dom: JSDOM
@@ -32,6 +32,7 @@ beforeAll(async () => {
 afterEach(async () => {
   if (root) { const r = root; root = null; await act(async () => r.unmount()) }
   delete g.webkit
+  delete g.aittBridge
 })
 
 afterAll(() => {
@@ -134,6 +135,20 @@ describe('useAppSettings', () => {
     const out = { api: null as AppSettingsApi | null }
     await mount(createElement(Hook, { out }))
     expect(out.api?.state?.problems?.launchAtLogin).toBe('Operation not permitted')
+  })
+
+  test('works through window.aittBridge (WebView2) as well as webkit.messageHandlers', async () => {
+    const sent: { op: string; key?: string; value?: unknown }[] = []
+    let answer: unknown = STATE
+    define('aittBridge', { postMessage: async (m: { op: string }) => { sent.push(m); return answer } })
+    const out = { api: null as AppSettingsApi | null }
+    await mount(createElement(Hook, { out }))
+    expect(sent).toEqual([{ op: 'get' }])
+    expect(out.api?.state?.values.showInDock).toBe(true)
+    answer = { values: { showInDock: false }, presets: {} }
+    await act(async () => { out.api!.set('showInDock', false) })
+    expect(sent.at(-1)).toEqual({ op: 'set', key: 'showInDock', value: false })
+    expect(out.api?.state?.values.showInDock).toBe(false)
   })
 })
 

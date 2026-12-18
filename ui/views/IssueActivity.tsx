@@ -5,6 +5,7 @@ import { Markdown } from '../components/Markdown'
 import { feedActor, relTime } from '../home'
 import { activityItems, eventText } from '../issuePage'
 import type { MdContext } from '../markdown'
+import { platformShortcuts } from '../platform'
 
 const who = (e: ActivityEntry) => (e.actor === 'you' ? 'you' : (e.workspace ?? e.actor))
 const stamp = (iso: string) => { const t = Date.parse(iso); return Number.isNaN(t) ? iso : new Date(t).toLocaleString() }
@@ -71,7 +72,7 @@ export function IssueActivity({ issueId, activity, feed, ctx, onSaved, handBack 
           onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void submit() } }} />
         {error && <div className="form-error" role="alert">{error}</div>}
         <div className="comment-foot">
-          <span className="muted small">⌘↩ to send</span>
+          <span className="muted small">{platformShortcuts().submit} to send</span>
           <span className="comment-actions">
             {handBack && (
               <button type="button" disabled={busy || !draft.trim()} title="Post the comment and take the issue out of Needs you" onClick={() => void submit(handBack)}>

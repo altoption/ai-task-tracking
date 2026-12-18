@@ -8,6 +8,8 @@
  *   the app's web view has controls, through the bridge (ui/appSettings.ts, SettingsBridgeHandler in the app);
  *   a browser says "Only in the app". APP_GROUPS' keys must match SettingsBridge.boolKeys and presetKeys (a test checks).
  */
+import { uiPlatform, type UiPlatform } from './platform'
+
 export const SETTINGS_TABS = [
   { id: 'general', name: 'General' },
   { id: 'appearance', name: 'Appearance' },
@@ -95,6 +97,42 @@ export const APP_GROUPS: Record<SettingsTab, AppGroup[]> = {
       ],
     },
   ],
+}
+
+const WIN_ROW_COPY: Record<string, { label?: string; desc: string }> = {
+  [LOGIN_KEY]: { desc: 'Start AI Task Tracking when you sign in.' },
+  showInDock: { label: 'Show in the taskbar', desc: 'Off keeps it in the system tray only.' },
+  showNeedsYouInMenu: { desc: 'List what is waiting on you in the system tray.' },
+  showStalledInNeedsYou: { desc: 'Idle in In Progress, or reopened again and again. When off, the system tray badge, the menu and notifications leave it out; Home still marks it.' },
+  notifications: { desc: 'Windows notifications for the events below.' },
+  openWindowHotKey: { desc: 'From anywhere on this PC.' },
+}
+const WIN_NOTE_COPY: Record<string, string> = {
+  'Back and forward': 'Back Alt+← · Forward Alt+→ · mouse side buttons.',
+}
+
+function adaptWinRow(row: AppRow): AppRow {
+  if (row.kind === 'note') {
+    const desc = WIN_NOTE_COPY[row.label]
+    return desc ? { ...row, desc } : row
+  }
+  if ('key' in row) {
+    const copy = WIN_ROW_COPY[row.key]
+    return copy ? { ...row, ...(copy.label ? { label: copy.label } : {}), desc: copy.desc } : row
+  }
+  return row
+}
+
+const WIN_GROUPS: Record<SettingsTab, AppGroup[]> = Object.fromEntries(
+  (Object.entries(APP_GROUPS) as [SettingsTab, AppGroup[]][]).map(([tab, groups]) => [
+    tab,
+    groups.map((g) => ({ ...g, rows: g.rows.map(adaptWinRow) })),
+  ]),
+) as Record<SettingsTab, AppGroup[]>
+
+/** Pure: the app-only Settings rows with copy tailored to the platform. */
+export function appGroupsFor(platform: UiPlatform = uiPlatform()): Record<SettingsTab, AppGroup[]> {
+  return platform === 'win' ? WIN_GROUPS : APP_GROUPS
 }
 
 /** Pure: the tab an arrow key, Home or End moves to; null for any other key. Wraps around. */

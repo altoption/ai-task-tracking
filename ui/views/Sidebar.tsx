@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { isHiddenProject, listedProjects, projectName, setScope, setTheme, useScope, useTracker, type Scope, type TrackerState } from '../client'
 import { sidebarViews, viewRoute } from '../projectPage'
+import { platformShortcuts, uiPlatform, type UiPlatform } from '../platform'
 import { appHref, href, inTrackerApp, navigate, useHistoryPosition, type Route } from '../router'
-import { TOGGLE_SHORTCUT } from '../sidebarState'
+import { toggleShortcutFor } from '../sidebarState'
 import { ConceptIcon, Icon, type Concept } from '../components/icons'
 import { makeThemePick } from './Palette'
 
@@ -173,17 +174,18 @@ function OpenInApp({ route }: { route: Route }) {
 }
 
 /** Back, Forward (browser history, so they match ⌘[ ⌘], the mouse buttons and swipes), Home, and the collapse toggle. */
-function NavControls({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
+function NavControls({ collapsed, onToggle, platform }: { collapsed: boolean; onToggle: () => void; platform: UiPlatform }) {
   const { canBack, canForward } = useHistoryPosition()
   const toggleLabel = collapsed ? 'Expand sidebar' : 'Collapse sidebar'
+  const keys = platformShortcuts(platform)
   return (
     <div className="sidebar-nav">
-      <button className="icon-button" onClick={onToggle} title={`${toggleLabel} (${TOGGLE_SHORTCUT})`} aria-label={toggleLabel} aria-expanded={!collapsed}>
+      <button className="icon-button" onClick={onToggle} title={`${toggleLabel} (${toggleShortcutFor(platform)})`} aria-label={toggleLabel} aria-expanded={!collapsed}>
         <Icon name="sidebar" />
       </button>
       <span className="spacer" />
-      <button className="icon-button" onClick={() => history.back()} disabled={!canBack} title="Back (⌘[)" aria-label="Back"><Icon name="back" /></button>
-      <button className="icon-button" onClick={() => history.forward()} disabled={!canForward} title="Forward (⌘])" aria-label="Forward"><Icon name="forward" /></button>
+      <button className="icon-button" onClick={() => history.back()} disabled={!canBack} title={`Back (${keys.back})`} aria-label="Back"><Icon name="back" /></button>
+      <button className="icon-button" onClick={() => history.forward()} disabled={!canForward} title={`Forward (${keys.forward})`} aria-label="Forward"><Icon name="forward" /></button>
       {!collapsed && (
         <button className="icon-button" onClick={() => navigate({ name: 'home' })} title="Home (G then H)" aria-label="Home"><ConceptIcon concept="home" /></button>
       )}
@@ -200,8 +202,9 @@ export function SettingsGear({ active }: { active: boolean }) {
   )
 }
 
-export function Sidebar({ route, onSearch, collapsed, onToggle }: { route: Route; onSearch: () => void; collapsed: boolean; onToggle: () => void }) {
+export function Sidebar({ route, onSearch, collapsed, onToggle, platform = uiPlatform() }: { route: Route; onSearch: () => void; collapsed: boolean; onToggle: () => void; platform?: UiPlatform }) {
   const state = useTracker()
+  const keys = platformShortcuts(platform)
   const projects = useMemo(() => listedProjects(state.projects), [state.projects])
   const hasProject = useMemo(() => {
     const known = new Set(state.projects.map((p) => p.slug))
@@ -221,10 +224,10 @@ export function Sidebar({ route, onSearch, collapsed, onToggle }: { route: Route
 
   return (
     <nav className="sidebar" aria-label="Main">
-      <NavControls collapsed={collapsed} onToggle={onToggle} />
+      <NavControls collapsed={collapsed} onToggle={onToggle} platform={platform} />
       <div className="sidebar-top">
         <ScopeSwitcher collapsed={collapsed} />
-        <button className="icon-button" onClick={onSearch} title="Search (⌘K)" aria-label="Search"><ConceptIcon concept="search" /></button>
+        <button className="icon-button" onClick={onSearch} title={`Search (${keys.search})`} aria-label="Search"><ConceptIcon concept="search" /></button>
         <a className="icon-button" href={href({ name: 'new' })} title="New issue (C)" aria-label="New issue"><ConceptIcon concept="newIssue" /></a>
       </div>
 
@@ -258,7 +261,7 @@ export function Sidebar({ route, onSearch, collapsed, onToggle }: { route: Route
         {state.errors.length > 0 && !collapsed && (
           <details className="file-errors">
             <summary><ConceptIcon concept="warning" /> {state.errors.length} file{state.errors.length === 1 ? '' : 's'} can't be read</summary>
-            <ul>{state.errors.map((e) => <li key={e.path}><code>{e.path.split('/').slice(-3).join('/')}</code> {e.message}</li>)}</ul>
+            <ul>{state.errors.map((e) => <li key={e.path}><code>{e.path.split(/[\\/]/).slice(-3).join('/')}</code> {e.message}</li>)}</ul>
           </details>
         )}
         {!collapsed && <OpenInApp route={route} />}

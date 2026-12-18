@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { IssueSummary } from '../../src/model'
 import { inScope, searchIssues, useScope, useTracker } from '../client'
+import { platformShortcuts } from '../platform'
 import { href } from '../router'
 import { PriorityIcon, ProgressPill, StatusIcon } from '../components/icons'
 
@@ -35,7 +36,7 @@ export function SearchResults({ q }: { q: string }) {
   const rows = (ids ?? []).map((id) => state.issues.get(id)).filter((i): i is IssueSummary => !!i && inScope(i, scope, state.config))
   return (
     <section className="page">
-      <header className="page-head"><h1>Search</h1><span className="muted">{q ? `“${q}” · ${ids === null ? 'searching…' : `${rows.length} results`}` : 'Type ⌘K or / to search'}</span></header>
+      <header className="page-head"><h1>Search</h1><span className="muted">{q ? `“${q}” · ${ids === null ? 'searching…' : `${rows.length} results`}` : `Type ${platformShortcuts().search} or / to search`}</span></header>
       {error && <div className="form-error">{error}</div>}
       <div className="rows">{rows.map((i) => <IssueRow key={i.id} issue={i} />)}</div>
     </section>

@@ -20,11 +20,17 @@ export interface AppSettingsState {
   problems?: Record<string, string>
 }
 
-/** The bridge, when this page runs in the app's web view. */
+const isBridge = (b: unknown): b is AppBridge => !!b && typeof (b as AppBridge).postMessage === 'function'
+
+/** The bridge, when this page runs in the app's web view (WKWebView or WebView2). */
 export function appBridge(win: unknown): AppBridge | null {
-  const handlers = (win as { webkit?: { messageHandlers?: Record<string, AppBridge | undefined> } } | undefined)?.webkit?.messageHandlers
-  const b = handlers?.[BRIDGE_NAME]
-  return b && typeof b.postMessage === 'function' ? b : null
+  const w = win as {
+    webkit?: { messageHandlers?: Record<string, unknown> }
+    aittBridge?: unknown
+  } | undefined
+  const wk = w?.webkit?.messageHandlers?.[BRIDGE_NAME]
+  if (isBridge(wk)) return wk
+  return isBridge(w?.aittBridge) ? w.aittBridge : null
 }
 
 /** Pure: a reply or event from the app as a state, or null when it isn't one. */

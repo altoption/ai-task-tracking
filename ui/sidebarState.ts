@@ -1,5 +1,6 @@
 /** The sidebar's collapsed state: a saved preference, and a narrow window that collapses it on its own. */
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { shortcutLabel, uiPlatform, type UiPlatform } from './platform'
 
 export const SIDEBAR_KEY = 'aitt.sidebarCollapsed'
 /** Below this width the sidebar collapses on its own (the app window's minimum is 640). */
@@ -7,6 +8,7 @@ export const NARROW_QUERY = '(max-width: 760px)'
 /** The app's View ▸ Toggle Sidebar menu item dispatches this on the page. */
 export const TOGGLE_EVENT = 'aitt:toggle-sidebar'
 export const TOGGLE_SHORTCUT = '⌘\\'
+export const toggleShortcutFor = (platform: UiPlatform = uiPlatform()): string => shortcutLabel(TOGGLE_SHORTCUT, 'Ctrl+\\', platform)
 
 type Store = Pick<Storage, 'getItem' | 'setItem'>
 const local = (): Store | null => { try { return localStorage } catch { return null } }

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { callTool, listedProjects, useScope, useTracker } from '../client'
+import { platformShortcuts } from '../platform'
 import { navigate, type Route } from '../router'
 import { PRIORITIES } from '../components/icons'
 import { Modal } from '../components/Modal'
@@ -118,7 +119,7 @@ export function NewIssueDialog({ onClose, parent: parentId, project: fromProject
         </div>
         {error && <div className="form-error" role="alert">{error}</div>}
         <div className="dialog-foot">
-          <span className="muted">⌘↩ to create · Esc to cancel</span>
+          <span className="muted">{platformShortcuts().submit} to create · Esc to cancel</span>
           <button type="submit" className="primary" disabled={busy}>{busy ? 'Creating…' : 'Create issue'}</button>
         </div>
       </form>
