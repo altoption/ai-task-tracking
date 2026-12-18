@@ -3,7 +3,8 @@ import { createRoot } from 'react-dom/client'
 import { appBridge, notifyAppOfTheme } from './appSettings'
 import { isHiddenProject, startLive, useTracker } from './client'
 import { isTypingTarget, keyAction, type KeyState } from './keys'
-import { href, navigate, parseRoute, trackHistory, useHash, type Route } from './router'
+import { isSettingsShortcut } from './platform'
+import { href, inTrackerApp, navigate, parseRoute, trackHistory, useHash, type Route } from './router'
 import { isSidebarShortcut, TOGGLE_EVENT, useSidebar } from './sidebarState'
 import { Home } from './views/Home'
 import { IssuePage } from './views/IssuePage'
@@ -79,6 +80,11 @@ function App() {
         // Handled here, so the app's View ▸ Toggle Sidebar doesn't also act on it. A held key toggles once.
         e.preventDefault()
         if (!e.repeat) toggleSidebar()
+        return
+      }
+      if (isSettingsShortcut(e, inTrackerApp(navigator.userAgent))) {
+        e.preventDefault()
+        if (!e.repeat) { setPalette(null); navigate({ name: 'settings' }) }
         return
       }
       if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'k') {

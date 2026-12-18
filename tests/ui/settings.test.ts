@@ -8,7 +8,7 @@ import { appBridge, parseAppSettings, type AppSettingsApi } from '../../ui/appSe
 import { emptyState, fromSnapshot, type Snapshot } from '../../ui/client'
 import { appHref, href, parseRoute } from '../../ui/router'
 import {
-  agentStatus, APP_GROUPS, backupStatus, engineStatus, LOGIN_KEY, nextSettingsTab, relativeAge, SETTINGS_TABS, type SettingsTab,
+  agentStatus, APP_GROUPS, appGroupsFor, backupStatus, engineStatus, LOGIN_KEY, nextSettingsTab, relativeAge, SETTINGS_TABS, type SettingsTab,
 } from '../../ui/settingsModel'
 import { hiddenCount, settingsProjects, SettingsView, themePreview } from '../../ui/views/Settings'
 import { SettingsGear } from '../../ui/views/Sidebar'
@@ -20,8 +20,8 @@ const snap = (over: Partial<Snapshot> = {}): Snapshot => ({
   projects: [{ slug: 'beta', name: 'Beta' }, { slug: 'alpha', name: 'Alpha', color: 'var(--ok)' }] as Snapshot['projects'],
   ...over,
 })
-const render = (tab: SettingsTab, app: AppSettingsApi | null = null, s = snap()) =>
-  renderToStaticMarkup(createElement(SettingsView, { tab, state: fromSnapshot(s), app, onTab: () => {} }))
+const render = (tab: SettingsTab, app: AppSettingsApi | null = null, s = snap(), platform?: 'mac' | 'win') =>
+  renderToStaticMarkup(createElement(SettingsView, { tab, state: fromSnapshot(s), app, onTab: () => {}, ...(platform ? { platform } : {}) }))
 const appApi = (values: Record<string, boolean | string> = {}): AppSettingsApi => ({
   state: { values, presets: { openWindowHotKeyPreset: [{ id: 'optCmdI', label: '⌥⌘I' }, { id: 'optCmdT', label: '⌥⌘T' }], quickCaptureHotKeyPreset: [] } },
   error: '', set: () => {}, backupNow: async () => 'ok',
@@ -119,12 +119,50 @@ describe('app-only settings', () => {
     expect(h).toContain('role="alert">Operation not permitted')
     expect(render('general', appApi({ [LOGIN_KEY]: false }))).not.toContain('role="alert"')
   })
-  test('the app\'s web view has a bridge; a browser, or a handler that can\'t be called, has none', () => {
+  test('the app\'s web view has a bridge (WKWebView or WebView2); a browser, or a handler that can\'t be called, has none', () => {
     const b = { postMessage: async () => ({}) }
+    const w = { postMessage: async () => ({}) }
     expect(appBridge({ webkit: { messageHandlers: { aittSettings: b } } })).toBe(b)
+    expect(appBridge({ aittBridge: w })).toBe(w)
+    expect(appBridge({ webkit: { messageHandlers: { aittSettings: b } }, aittBridge: w })).toBe(b)
+    expect(appBridge({ webkit: { messageHandlers: { aittSettings: {} } }, aittBridge: w })).toBe(w)
     expect(appBridge({})).toBeNull()
+    expect(appBridge(null)).toBeNull()
     expect(appBridge({ webkit: { messageHandlers: {} } })).toBeNull()
     expect(appBridge({ webkit: { messageHandlers: { aittSettings: {} } } })).toBeNull()
+    expect(appBridge({ aittBridge: {} })).toBeNull()
+  })
+  test('appGroupsFor(\'win\') keeps every key identical and adapts copy for Windows', () => {
+    expect(appGroupsFor('mac')).toBe(APP_GROUPS)
+    const win = appGroupsFor('win')
+    const shape = (groups: typeof APP_GROUPS) => Object.entries(groups).map(([tab, gs]) => [
+      tab,
+      gs.map((g) => [g.title, g.rows.map((r) => [r.kind, 'key' in r ? r.key : null, 'needs' in r ? r.needs : null])]),
+    ])
+    expect(shape(win)).toEqual(shape(APP_GROUPS))
+
+    const allWinText = Object.values(win).flat().flatMap((g) => g.rows).map((r) => `${r.label} ${'desc' in r ? (r.desc ?? '') : ''}`).join('\n')
+    expect(allWinText).toContain('Start AI Task Tracking when you sign in.')
+    expect(allWinText).toContain('Show in the taskbar')
+    expect(allWinText).toContain('Off keeps it in the system tray only.')
+    expect(allWinText).toContain('List what is waiting on you in the system tray.')
+    expect(allWinText).toContain('Windows notifications for the events below.')
+    expect(allWinText).toContain('From anywhere on this PC.')
+    expect(allWinText).toContain('Back Alt+← · Forward Alt+→ · mouse side buttons.')
+    expect(allWinText).not.toMatch(/this Mac|macOS|\bDock\b|menu bar|⌘/)
+  })
+  test('SettingsView renders Windows labels and copy when platform is win', () => {
+    const gen = render('general', appApi({ [LOGIN_KEY]: true, showInDock: false }), snap(), 'win')
+    expect(gen).toMatch(/role="switch" aria-checked="false" aria-label="Show in the taskbar"/)
+    expect(gen).toContain('Off keeps it in the system tray only.')
+    expect(gen).toContain('Start AI Task Tracking when you sign in.')
+    expect(render('notifications', appApi({ notifications: true }), snap(), 'win')).toContain('Windows notifications for the events below.')
+    const sc = render('shortcuts', appApi(), snap(), 'win')
+    expect(sc).toContain('From anywhere on this PC.')
+    expect(sc).toContain('Back Alt+← · Forward Alt+→ · mouse side buttons.')
+    const proj = render('projects', null, snap(), 'win')
+    expect(proj).toContain('system tray')
+    expect(proj).not.toContain('menu bar')
   })
   test('a reply that isn\'t a state is ignored', () => {
     expect(parseAppSettings(null)).toBeNull()
@@ -136,6 +174,19 @@ describe('app-only settings', () => {
     const list = (name: string) => [...(new RegExp(`${name}: \\[String\\] = \\[([^\\]]*)\\]`).exec(swift)?.[1] ?? '').matchAll(/SettingKey\.(\w+)/g)].map((m) => m[1]!)
     expect(list('boolKeys').length).toBeGreaterThan(5)
     expect([...list('boolKeys'), ...list('presetKeys'), LOGIN_KEY].sort()).toEqual([...appKeys()].sort())
+  })
+  test('the page\'s keys are exactly what the Windows app\'s bridge accepts', () => {
+    const bridge = readFileSync(join(import.meta.dir, '../../app-win/crates/aitt-core/src/settings_bridge.rs'), 'utf8')
+    const settings = readFileSync(join(import.meta.dir, '../../app-win/crates/aitt-core/src/settings.rs'), 'utf8')
+    const keyMap = new Map([...settings.matchAll(/pub const ([A-Z0-9_]+): &'static str = "([^"]+)";/g)].map((m) => [m[1]!, m[2]!]))
+    const list = (name: string) =>
+      [...(new RegExp(`pub const ${name}:[^=]*=\\s*&\\[([\\s\\S]*?)\\];`).exec(bridge)?.[1] ?? '').matchAll(/SettingKey::([A-Z0-9_]+)/g)]
+        .map((m) => { const v = keyMap.get(m[1]!); if (!v) throw new Error(`unknown SettingKey::${m[1]}`); return v })
+    const login = /pub const LOGIN_KEY: &'static str = "([^"]+)";/.exec(bridge)?.[1]
+    expect(login).toBe(LOGIN_KEY)
+    expect(list('BOOL_KEYS').length).toBeGreaterThan(5)
+    expect(list('PRESET_KEYS').length).toBeGreaterThan(0)
+    expect([...list('BOOL_KEYS'), ...list('PRESET_KEYS'), login!].sort()).toEqual([...appKeys()].sort())
   })
 })
 
@@ -176,13 +227,13 @@ describe('Appearance tab', () => {
     { id: 'graphite', name: 'Graphite', base: 'dark', builtin: true, colors: colors('g'), statuses: {} },
     { id: 'dark', name: 'Dark', base: 'dark', builtin: true, colors: colors('d'), statuses: {} },
     { id: 'light', name: 'Light', base: 'light', builtin: true, colors: colors('l'), statuses: {} },
-    { id: 'system', name: 'Match macOS', base: 'system', builtin: true },
+    { id: 'system', name: 'Match system', base: 'system', builtin: true },
     { id: 'ocean', name: 'Ocean', base: 'dark', builtin: false, colors: colors('o'), statuses: {} },
   ] as ThemeOut[]
-  test('a card for every theme, Match macOS and theme files included; the current one is marked', () => {
+  test('a card for every theme, Match system and theme files included; the current one is marked', () => {
     const h = render('appearance', null, snap({ themes: { selected: 'ocean', effective: 'ocean', list } }))
     expect(h.match(/class="settings-theme[ "]/g)).toHaveLength(5)
-    expect(h).toContain('Match macOS')
+    expect(h).toContain('Match system')
     expect(h).toContain('Ocean')
     expect(h.match(/aria-pressed="true"/g)).toHaveLength(1)
     expect(h).toContain('Ocean<em>Current</em>')
@@ -190,7 +241,7 @@ describe('Appearance tab', () => {
     expect(h).toContain('href="/docs/guides/themes/"')
     expect(h).not.toContain('Only in the app')
   })
-  test('Match macOS previews Dark and Light together, from the themes\' own colors', () => {
+  test('Match system previews Dark and Light together, from the themes\' own colors', () => {
     expect(themePreview(list[3]!, list)?.background).toBe('linear-gradient(90deg, d 50%, l 50%)')
     expect(themePreview(list[4]!, list)?.background).toBe('o')
     expect(themePreview(list[3]!, [list[3]!])).toBeNull()

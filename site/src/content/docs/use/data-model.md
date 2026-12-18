@@ -12,8 +12,9 @@ This page is written for that agent. Everything on it comes from the code that r
 
 ## The data folder
 
-Default `~/AITaskTracking`; `defaults read io.github.altoption.ai-task-tracking trackerHome` prints the folder the
-app uses. It is plain text and a git repo.
+Default `~/AITaskTracking` (`%USERPROFILE%\AITaskTracking` on Windows). On macOS,
+`defaults read io.github.altoption.ai-task-tracking trackerHome` prints the folder the app uses; on Windows, check
+`trackerHome` in `%LOCALAPPDATA%\AI Task Tracking\settings.json`. It is plain text and a git repo.
 
 ```text
 ~/AITaskTracking/
@@ -29,7 +30,7 @@ app uses. It is plain text and a git repo.
 │       ├── issues/<ID>.md      one file per issue, e.g. issues/WEB-12.md
 │       ├── docs/<slug>.md      project documents (front matter: title)
 │       └── files/<name>        attachments, linked from issue text as ../files/<name> (agents' save_comment attachments land here)
-└── .tracker/                   this Mac's caches (activity log, CI status, agent repo folders); git-ignored, never import into it
+└── .tracker/                   this computer's caches (activity log, CI status, agent repo folders); git-ignored, never import into it
 ```
 
 - The project's **slug** is its folder name: lowercase letters, digits and dashes (the app makes it from the name,
@@ -354,8 +355,8 @@ the standard ones can't be set.
 Writing the files keeps the old ids, dates, comment history and any extra keys, and is the faster way for hundreds
 or thousands of issues.
 
-1. **Quit AI Task Tracking** (menu bar ▸ Quit) so the engine isn't writing while you are. It commits its last change
-   when it quits.
+1. **Quit AI Task Tracking** (menu bar or system tray ▸ Quit) so the engine isn't writing while you are. It commits its
+   last change when it quits.
 2. Write `project.md` for each project, then the issue files, as above. Add every status to `config.yml` and every
    label to `labels.yml`, and set `nextNumber` for each key.
 3. Check the files before opening the app (next section).

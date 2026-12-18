@@ -6,11 +6,12 @@ import { CallToolRequestSchema, ListToolsRequestSchema, RootsListChangedNotifica
 import pkg from '../../package.json'
 import { DEFAULT_AGENTS_MD } from '../store/metaFiles'
 import { agentTools, buildInstructions, toolResult, type ToolResult } from './surface'
-import { homedir, tmpdir } from 'node:os'
+import { tmpdir } from 'node:os'
 import type { Actor } from '../model'
+import { IS_WIN, userHome } from '../shared/platform'
 import { readUploads, type Upload } from '../tools/attachments'
 import { attachmentRoots, findClient, repoDirOf, resolveSessionWorkspace, resolveWorkspace } from './workspace'
-export const NOT_RUNNING = "AI Task Tracking isn't running — open it from the menu bar (or run: aitt serve)."
+export const NOT_RUNNING = "AI Task Tracking isn't running — open it from the menu bar or system tray (or run: aitt serve)."
 const READ_TIMEOUT_MS = 5000
 const WRITE_TIMEOUT_MS = 30_000
 const isWrite = (name: string) => name.startsWith('save_') || name === 'set_plan' || name === 'toggle_task'
@@ -25,7 +26,7 @@ export async function runProxy(opts: { port: number; home: string; timeouts?: { 
   // after roots change; the branch is re-read on every call, since a session can switch branches.
   let sessionP: ReturnType<typeof resolveSessionWorkspace> | undefined
   const where = () => (sessionP ??= resolveSessionWorkspace({
-    cwd: process.cwd(), userHome: process.env.HOME || homedir(), env: process.env, listRoots,
+    cwd: process.cwd(), userHome: userHome(process.env), env: process.env, listRoots,
   }))
   const actor = async (): Promise<Actor> => {
     const s = await where()
@@ -42,7 +43,7 @@ export async function runProxy(opts: { port: number; home: string; timeouts?: { 
     const list = name === 'save_comment' && args && typeof args === 'object' ? (args as { attachments?: unknown }).attachments : undefined
     if (!Array.isArray(list) || !list.length) return {}
     const dir = (await where()).dir
-    const roots = attachmentRoots(dir, process.env.HOME || homedir(), [tmpdir(), '/tmp'])
+    const roots = attachmentRoots(dir, userHome(process.env), IS_WIN ? [tmpdir()] : [tmpdir(), '/tmp'])
     return { uploads: await readUploads(list, dir ?? tmpdir(), roots) }
   }
   const base = `http://127.0.0.1:${opts.port}`

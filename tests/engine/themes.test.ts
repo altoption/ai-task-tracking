@@ -58,7 +58,7 @@ describe('built-in themes', () => {
     for (const t of builtinThemes()) expect(guide).toContain(`| ${t.name} | \`${t.id}\` |`)
   })
 
-  test('picker order: Graphite (the default), Dark, Light, Match macOS, then the presets (one high-contrast)', () => {
+  test('picker order: Graphite (the default), Dark, Light, Match system, then the presets (one high-contrast)', () => {
     expect(builtinThemes().map((t) => t.id)).toEqual(['graphite', 'dark', 'light', 'system', 'midnight', 'plum', 'paper', 'high-contrast'])
     expect(builtinThemes().map((t) => t.base)).toEqual(['dark', 'dark', 'light', 'system', 'dark', 'dark', 'light', 'dark'])
   })
@@ -101,6 +101,9 @@ describe('the app\'s default theme', () => {
     const core = join(import.meta.dir, '../../app/Sources/TrackerCore')
     expect(await readFile(join(core, 'Settings.swift'), 'utf8')).toContain('SettingKey.theme: ThemeSetting.defaultTheme,')
     expect(await readFile(join(core, 'Theme.swift'), 'utf8')).toContain(`public static let defaultTheme = "${DEFAULT_THEME}"`)
+    const winCore = join(import.meta.dir, '../../app-win/crates/aitt-core/src')
+    expect(await readFile(join(winCore, 'settings.rs'), 'utf8')).toContain('SettingKey::THEME => Some(ThemeSetting::DEFAULT_THEME),')
+    expect(await readFile(join(winCore, 'theme.rs'), 'utf8')).toContain(`pub const DEFAULT_THEME: &'static str = "${DEFAULT_THEME}";`)
   })
 })
 
@@ -140,7 +143,7 @@ describe('theme files', () => {
       ['name: X\nbase: dark\n', 'plum.yml', /"plum" is a built-in theme/],
       ['name: Graphite\nbase: dark\n', 'x.yml', /built-in theme's name/],
       ['name: dark\nbase: light\n', 'x.yml', /"dark" is a built-in theme's name/],
-      ['name: Match MACOS\nbase: light\n', 'x.yml', /built-in theme's name/],
+      ['name: Match SYSTEM\nbase: light\n', 'x.yml', /built-in theme's name/],
       ['name: X\nbase: dark\n', 'my theme.yml', /file names use letters/],
     ]
     for (const [text, file, re] of bad) expect(() => parseThemeFile(text, file)).toThrow(re)
@@ -194,7 +197,7 @@ describe('themes in the store, the watcher and HTTP', () => {
     const health = await (await fetch(`${base}/api/health`)).json() as any
     expect(health.theme).toMatchObject({ selected: 'graphite', effective: 'graphite' })
     expect(health.theme.themes).toContainEqual({ id: 'graphite', name: 'Graphite', base: 'dark', bg: '#141619' })
-    expect(health.theme.themes).toContainEqual({ id: 'system', name: 'Match macOS', base: 'system' })
+    expect(health.theme.themes).toContainEqual({ id: 'system', name: 'Match system', base: 'system' })
     expect(health.theme.themes).toContainEqual({ id: 'ocean', name: 'Ocean', base: 'light', bg: '#f4f4f6' })
   })
 
@@ -270,7 +273,7 @@ describe('themes in the store, the watcher and HTTP', () => {
     watcher = watchFolder(store)
     await Bun.sleep(200)
     await rm(join(root, 'themes'), { recursive: true, force: true })
-    await until(() => store.themes.length === 0 && ![...store.errors.keys()].some((p) => p.includes('/themes/')))
+    await until(() => store.themes.length === 0 && ![...store.errors.keys()].some((p) => /[\\/]themes[\\/]/.test(p)))
     await mkdir(join(root, 'themes-new'))
     await writeFile(join(root, 'themes-new', 'mint.yml'), 'name: Mint\nbase: light\n')
     const { rename } = await import('node:fs/promises')

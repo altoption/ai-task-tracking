@@ -8,14 +8,34 @@
  * takes a path or a ref from a request.
  */
 
+import { envGet, IS_WIN, killProcessTree } from '../shared/platform'
+
 /** Config that, set in a repo, would make the commands below run something. Command-line `-c` outranks repo config. */
-const SAFE_CONFIG = [
-  'core.fsmonitor=', 'core.hooksPath=/dev/null', 'core.pager=cat', 'core.sshCommand=false', 'core.quotePath=false',
+export const safeConfig = (win = IS_WIN): string[] => [
+  'core.fsmonitor=', `core.hooksPath=${win ? 'NUL' : '/dev/null'}`, 'core.pager=cat', 'core.sshCommand=false', 'core.quotePath=false',
   'diff.external=', 'log.showSignature=false', 'gpg.program=false', 'protocol.allow=never', 'color.ui=false',
 ].flatMap((c) => ['-c', c])
 
+export const SAFE_CONFIG = safeConfig()
+
 /** Variables passed through to git; anything else (GIT_DIR, GIT_WORK_TREE, GIT_EXTERNAL_DIFF, …) is dropped. */
-const PASS_ENV = ['PATH', 'HOME', 'TMPDIR', 'LANG', 'GIT_CONFIG_GLOBAL', 'GIT_CONFIG_NOSYSTEM']
+export const PASS_ENV = [
+  'PATH', 'HOME', 'TMPDIR', 'LANG', 'GIT_CONFIG_GLOBAL', 'GIT_CONFIG_NOSYSTEM',
+  'SYSTEMROOT', 'WINDIR', 'COMSPEC', 'USERPROFILE', 'HOMEDRIVE', 'HOMEPATH',
+  'APPDATA', 'LOCALAPPDATA', 'PROGRAMDATA', 'TEMP', 'TMP', 'PATHEXT',
+]
+
+export function buildGitEnv(
+  source: Record<string, string | undefined> = process.env,
+  platform: NodeJS.Platform = process.platform,
+): Record<string, string> {
+  const env: Record<string, string> = { GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0', GIT_NO_LAZY_FETCH: '1', GIT_ASKPASS: 'false' }
+  for (const k of PASS_ENV) {
+    const v = envGet(source, k, platform)
+    if (v !== undefined) env[k] = v
+  }
+  return env
+}
 
 export const DIFF_TIMEOUT_MS = 5000
 /** The patch is cut off after this many bytes (`truncated` is set). */
@@ -28,8 +48,7 @@ export interface GitRun { ok: boolean; out: string; err: string; truncated: bool
 export async function runGit(dir: string, args: string[], opts: { timeoutMs?: number; maxBytes?: number } = {}): Promise<GitRun> {
   const timeoutMs = opts.timeoutMs ?? DIFF_TIMEOUT_MS
   const maxBytes = opts.maxBytes ?? DIFF_MAX_BYTES
-  const env: Record<string, string> = { GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0', GIT_NO_LAZY_FETCH: '1', GIT_ASKPASS: 'false' }
-  for (const k of PASS_ENV) { const v = process.env[k]; if (v !== undefined) env[k] = v }
+  const env = buildGitEnv()
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     const p = Bun.spawn(['git', '--no-pager', ...SAFE_CONFIG, ...args], { cwd: dir, env, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' })
@@ -41,18 +60,21 @@ export async function runGit(dir: string, args: string[], opts: { timeoutMs?: nu
       for (;;) {
         const { done, value: c } = await reader.read()
         if (done) break
-        if (size + c.length > maxBytes) { chunks.push(c.subarray(0, maxBytes - size)); truncated = true; p.kill(); void reader.cancel(); break }
+        if (size + c.length > maxBytes) { chunks.push(c.subarray(0, maxBytes - size)); truncated = true; await killProcessTree(p); void reader.cancel(); break }
         chunks.push(c); size += c.length
       }
-      const err = await new Response(p.stderr).text().catch(() => '')
+      const err = truncated ? '' : await new Response(p.stderr).text().catch(() => '')
       await p.exited
       return { out: Buffer.concat(chunks).toString('utf8'), err, truncated }
     }
-    const timedOut = new Promise<'timeout'>((resolve) => { timer = setTimeout(() => { p.kill(); resolve('timeout') }, timeoutMs) })
+    const timedOut = new Promise<'timeout'>((resolve) => { timer = setTimeout(() => resolve('timeout'), timeoutMs) })
     const done = read()
     done.catch(() => {})
     const res = await Promise.race([done, timedOut])
-    if (res === 'timeout') return { ok: false, out: '', err: `git ${args[0]} timed out after ${timeoutMs} ms`, truncated: false }
+    if (res === 'timeout') {
+      await killProcessTree(p)
+      return { ok: false, out: '', err: `git ${args[0]} timed out after ${timeoutMs} ms`, truncated: false }
+    }
     return { ok: res.truncated || p.exitCode === 0, out: res.out, err: res.err.trim(), truncated: res.truncated }
   } catch (e) {
     return { ok: false, out: '', err: e instanceof Error ? e.message : String(e), truncated: false }
@@ -144,7 +166,7 @@ export async function branchDiff(dir: string, branch: string): Promise<BranchDif
   ])
   const failed = [log, stat, patch].find((r) => !r.ok)
   if (failed) return { ...out, state: 'error', error: failed.err || 'git failed' }
-  out.commits = log.out.split('\n').filter(Boolean).map((l) => {
+  out.commits = log.out.split(/\r?\n/).filter(Boolean).map((l) => {
     const [sha = '', subject = '', author = '', at = ''] = l.split('\x1f')
     return { sha, subject, author, at }
   })

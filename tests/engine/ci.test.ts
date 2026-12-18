@@ -335,21 +335,39 @@ describe('review fixes', () => {
   test('gh is resolved from PATH first, then Homebrew (Apple Silicon, Intel), then ~/.local/bin', () => {
     const have = (...paths: string[]) => (p: string) => paths.includes(p)
     const home = '/home/x'
-    expect(resolveGh({ path: '/usr/bin:/custom/bin', home, exists: have('/custom/bin/gh', '/opt/homebrew/bin/gh') })).toBe('/custom/bin/gh')
+    expect(resolveGh({ path: '/usr/bin:/custom/bin', home, exists: have('/custom/bin/gh', '/opt/homebrew/bin/gh'), platform: 'darwin' })).toBe('/custom/bin/gh')
     // A login item's PATH: /usr/bin:/bin:/usr/sbin:/sbin.
     const login = '/usr/bin:/bin:/usr/sbin:/sbin'
-    expect(resolveGh({ path: login, home, exists: have('/opt/homebrew/bin/gh', '/usr/local/bin/gh') })).toBe('/opt/homebrew/bin/gh')
-    expect(resolveGh({ path: login, home, exists: have('/usr/local/bin/gh', '/home/x/.local/bin/gh') })).toBe('/usr/local/bin/gh')
-    expect(resolveGh({ path: login, home, exists: have('/home/x/.local/bin/gh') })).toBe('/home/x/.local/bin/gh')
-    expect(resolveGh({ path: undefined, home, exists: have() })).toBeNull()
-    expect(resolveGh({ path: ':relative:', home, exists: have('relative/gh') })).toBeNull() // only absolute PATH entries
+    expect(resolveGh({ path: login, home, exists: have('/opt/homebrew/bin/gh', '/usr/local/bin/gh'), platform: 'darwin' })).toBe('/opt/homebrew/bin/gh')
+    expect(resolveGh({ path: login, home, exists: have('/usr/local/bin/gh', '/home/x/.local/bin/gh'), platform: 'darwin' })).toBe('/usr/local/bin/gh')
+    expect(resolveGh({ path: login, home, exists: have('/home/x/.local/bin/gh'), platform: 'darwin' })).toBe('/home/x/.local/bin/gh')
+    expect(resolveGh({ path: undefined, home, exists: have(), platform: 'darwin' })).toBeNull()
+    expect(resolveGh({ path: ':relative:', home, exists: have('relative/gh'), platform: 'darwin' })).toBeNull() // only absolute PATH entries
+  })
+
+  test('gh resolution on Windows: semicolon PATH, quoted dirs, gh.exe/gh.cmd, case-insensitive Path and fallbacks', () => {
+    const have = (...paths: string[]) => (p: string) => paths.includes(p)
+    const home = 'C:\\Users\\u'
+    const env = { Path: 'relative\\bin;"C:\\Custom Tools";C:\\Tools', ProgramFiles: 'C:\\Program Files', LOCALAPPDATA: 'C:\\Users\\u\\AppData\\Local' }
+    expect(resolveGh({ env, home, exists: have('relative\\bin\\gh.exe', 'C:\\Custom Tools\\gh.cmd', 'C:\\Tools\\gh.exe'), platform: 'win32' }))
+      .toBe('C:\\Custom Tools\\gh.cmd')
+    expect(resolveGh({ path: 'C:\\Tools', home, exists: have('C:\\Tools\\gh.exe', 'C:\\Tools\\gh.cmd'), platform: 'win32' }))
+      .toBe('C:\\Tools\\gh.exe')
+    expect(resolveGh({ path: 'C:\\Windows\\System32', env, home, exists: have('C:\\Program Files\\GitHub CLI\\gh.exe', 'C:\\Users\\u\\scoop\\shims\\gh.exe'), platform: 'win32' }))
+      .toBe('C:\\Program Files\\GitHub CLI\\gh.exe')
+    expect(resolveGh({ path: '', env, home, exists: have('C:\\Users\\u\\AppData\\Local\\Programs\\GitHub CLI\\gh.exe'), platform: 'win32' }))
+      .toBe('C:\\Users\\u\\AppData\\Local\\Programs\\GitHub CLI\\gh.exe')
+    expect(resolveGh({ path: '', env, home, exists: have('C:\\Users\\u\\scoop\\shims\\gh.exe'), platform: 'win32' }))
+      .toBe('C:\\Users\\u\\scoop\\shims\\gh.exe')
+    expect(resolveGh({ path: '', env, home, exists: have('C:\\Users\\u\\.local\\bin\\gh.exe'), platform: 'win32' }))
+      .toBe('C:\\Users\\u\\.local\\bin\\gh.exe')
   })
 
   test('a gh installed after the engine started is found on the next call; a found gh is kept', async () => {
     let found: string | null = null, looks = 0
     const run = makeGhRunner(() => { looks++; return found })
     expect((await run(['--version'])).code).toBe(127)
-    found = '/usr/bin/true'
+    found = process.execPath
     expect((await run(['--version'])).code).toBe(0)
     expect((await run(['--version'])).code).toBe(0)
     expect(looks).toBe(2)

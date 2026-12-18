@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Quick capture</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <form class="wrap" id="form" autocomplete="off">
+    <input id="title" class="title-input" type="text" placeholder="Issue title" autofocus />
+    <div class="row">
+      <select id="project" aria-label="Project"></select>
+      <input id="labels" type="text" placeholder="Labels, comma-separated" value="Task" />
+    </div>
+    <div id="status" class="status">Enter to create · Esc to close</div>
+  </form>
+  <script>
+    const invoke = (cmd, args = {}) => window.__TAURI_INTERNALS__.invoke(cmd, args);
+    const titleEl = document.getElementById('title');
+    const projectEl = document.getElementById('project');
+    const labelsEl = document.getElementById('labels');
+    const statusEl = document.getElementById('status');
+    let createdId = null;
+    let busy = false;
+    let hideTimer = null;
+
+    function setStatus(text, isError = false) {
+      statusEl.textContent = text;
+      statusEl.title = text;
+      statusEl.className = isError ? 'status error' : 'status';
+    }
+
+    function clearHideTimer() {
+      if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
+    }
+
+    function applyState(state) {
+      if (!state) return;
+      const keep = projectEl.value || state.selected || '';
+      projectEl.innerHTML = '';
+      for (const p of (state.projects || [])) {
+        const opt = document.createElement('option');
+        opt.value = p.slug;
+        opt.textContent = p.name;
+        projectEl.appendChild(opt);
+      }
+      if (keep && [...projectEl.options].some((o) => o.value === keep)) {
+        projectEl.value = keep;
+      } else if (state.selected && [...projectEl.options].some((o) => o.value === state.selected)) {
+        projectEl.value = state.selected;
+      }
+      if (state.error) setStatus(state.error, true);
+      else if (state.reset) {
+        clearHideTimer();
+        createdId = null;
+        setStatus('Enter to create · Esc to close', false);
+        titleEl.focus();
+      }
+    }
+
+    window.__aittUpdate = applyState;
+
+    titleEl.addEventListener('input', clearHideTimer);
+    labelsEl.addEventListener('input', clearHideTimer);
+
+    document.getElementById('form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const title = titleEl.value.trim();
+      if (busy || !title) return;
+      const project = projectEl.value;
+      if (!project) { setStatus('Pick a project first', true); return; }
+      busy = true;
+      setStatus('Creating…', false);
+      try {
+        const res = await invoke('dialog_quick_capture_submit', {
+          title,
+          project,
+          labels: labelsEl.value,
+        });
+        createdId = res.id || '?';
+        titleEl.value = '';
+        setStatus(`Created ${createdId} — Ctrl+O to open`, false);
+        clearHideTimer();
+        hideTimer = setTimeout(() => {
+          if (!titleEl.value.trim()) invoke('dialog_quick_capture_close');
+        }, 4000);
+      } catch (err) {
+        setStatus(String(err), true);
+      } finally {
+        busy = false;
+      }
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        clearHideTimer();
+        invoke('dialog_quick_capture_close');
+      } else if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'o' && createdId) {
+        e.preventDefault();
+        clearHideTimer();
+        invoke('dialog_quick_capture_open', { id: createdId });
+      }
+    });
+
+    window.addEventListener('DOMContentLoaded', () => {
+      invoke('dialog_quick_capture_init').then(applyState).catch(() => {});
+      titleEl.focus();
+    });
+  </script>
+</body>
+</html>

@@ -1,5 +1,6 @@
 import { realpathSync, statSync } from 'node:fs'
-import { join, normalize, sep } from 'node:path'
+import { join, normalize } from 'node:path'
+import { isPathInside } from '../shared/platform'
 
 /** Where the server reads the built UI from: `ui/dist` on disk (dev) or the files embedded in the compiled binary. */
 export interface UiSource {
@@ -10,7 +11,7 @@ export interface UiSource {
 
 type Named = readonly (readonly [string, Blob])[]
 const named = (files: ReadonlyArray<Blob>): Named =>
-  files.map((f) => [((f as Blob & { name?: string }).name ?? '').replace(/^\.\//, ''), f] as const)
+  files.map((f) => [((f as Blob & { name?: string }).name ?? '').replace(/\\/g, '/').replace(/^\.\//, ''), f] as const)
 
 const isIndex = (n: string) => n === 'index.html' || n.endsWith('/index.html')
 const isDocsIndex = (n: string) => n === 'docs/index.html' || n.endsWith('/docs/index.html')
@@ -67,10 +68,10 @@ export function diskUi(dir: string): UiSource {
     kind: 'disk',
     get(name) {
       const full = join(dir, normalize(name))
-      if (!full.startsWith(dir + sep)) return undefined
+      if (!isPathInside(full, dir)) return undefined
       try {
         const real = realpathSync(full)
-        if (!real.startsWith(realpathSync(dir) + sep) || !statSync(real).isFile()) return undefined
+        if (!isPathInside(real, realpathSync(dir)) || !statSync(real).isFile()) return undefined
         return Bun.file(real)
       } catch {
         return undefined // missing, or a dangling link

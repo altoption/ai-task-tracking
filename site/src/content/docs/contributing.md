@@ -19,14 +19,16 @@ scripts/dev-setup.sh      # optional: a pre-push hook that runs bun run check
 bun run check             # should pass before you change anything
 ```
 
-You need macOS 13+, Xcode Command Line Tools, Bun 1.4.4 and `shellcheck` (`brew install shellcheck`).
+You need Bun 1.4.4. On macOS: macOS 13+, Xcode Command Line Tools, and `shellcheck` (`brew install shellcheck`). On
+Windows: Windows 10/11 (`x64`), Rust stable, Visual Studio Build Tools (C++ workload), and `tauri-cli` v2.
 
 ## Gates
 
 | Gate | Command |
 |---|---|
 | Typecheck, UI build, tests, shell lint | `bun run check` |
-| Swift release build + Swift tests | `bun run check:app` |
+| Swift release build + Swift tests (`app/`) | `bun run check:app` |
+| Rust workspace tests (`app-win/`) | `cd app-win && cargo test --workspace` |
 
 ## Your real data is off limits
 

@@ -2,8 +2,8 @@
 <!-- The one source for agents: CLAUDE.md imports this file. Folder rules live in each folder's AGENTS.md. -->
 
 A local issue tracker for agents: Bun/TypeScript engine, MCP proxy and CLI (`src/`, `aitt`), React UI (`ui/`),
-Swift menu-bar app (`app/`). Workflow and review rules: [CONTRIBUTING.md](CONTRIBUTING.md). Repo layout, dev
-loop, releases: [docs/setup/development.md](docs/setup/development.md).
+Swift menu-bar app (`app/`), and Rust/Tauri Windows tray app (`app-win/`). Workflow and review rules:
+[CONTRIBUTING.md](CONTRIBUTING.md). Repo layout, dev loop, releases: [docs/setup/development.md](docs/setup/development.md).
 
 Bringing issues over from another tool (Jira, GitHub Issues, Trello, a spreadsheet, …): read
 [Data model and importing](site/src/content/docs/use/data-model.md) first. It describes the data folder, the issue
@@ -11,8 +11,8 @@ file format and `config.yml`, and the safe way to import (`save_issues` in batch
 stopped).
 
 ## Folder rules
-Before changing files in `src/`, `ui/`, `app/`, `tests/`, `scripts/`, `site/` or `skills/`, read that folder's
-`AGENTS.md`: the conventions and traps its code does not show.
+Before changing files in `src/`, `ui/`, `app/`, `app-win/`, `tests/`, `scripts/`, `site/` or `skills/`, read that
+folder's `AGENTS.md`: the conventions and traps its code does not show.
 
 ## Who decides
 The agent working here is the product owner: it finds gaps, checks the need, sets priority, builds and ships, within
@@ -20,14 +20,16 @@ the rules in this file. The repo owner directs and is kept informed: say what yo
 when the answer changes scope or is hard to undo.
 
 ## Gates
-Run what the change can break, once, before the commit. CI runs everything on every PR, and `main` only takes a PR
-with `check` and `check-app` green.
+Run what the change can break, once, before the commit. CI runs everything on every PR (`check`, `check-app`,
+`check-win`, `check-app-win`), and `main` takes only green PRs.
 - Docs only: `bun run typecheck && bun run build:ui`. Styles (`ui/styles.css`): the same, plus
   `bun test tests/ui/colorTokens.test.ts tests/engine/themes.test.ts` (the token rules in `ui/AGENTS.md`).
 - Other `ui/` changes, with their tests in `tests/ui/`: the above, plus `bun test tests/ui`.
 - Anything in `src/` or `scripts/`, or tests outside `tests/ui/`: `bun run check` (typecheck, UI build, `bun test`,
   `bash -n` + shellcheck).
 - Anything in `app/`: `bun run check:app` (Swift build + tests).
+- Anything in `app-win/`: `cd app-win && cargo test --workspace` (runs locally on any OS; Windows CI runs
+  `check-app-win-rust` / `check-app-win` and `app-win/scripts/build-win.ps1` packages releases via `release-windows.yml`).
 - One suite: `bun test tests/<path>.test.ts`. Accepting a deliberate MCP surface change:
   `bun test tests/mcp/surface.test.ts -u`, then review the snapshot diff.
 

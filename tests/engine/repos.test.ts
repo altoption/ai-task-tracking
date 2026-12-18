@@ -4,8 +4,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { RepoMap, reposPath } from '../../src/engine/repos'
 import { repoDirOf } from '../../src/mcp/workspace'
+import { IS_WIN } from '../../src/shared/platform'
 
-process.env.GIT_CONFIG_GLOBAL = '/dev/null'
+process.env.GIT_CONFIG_GLOBAL = IS_WIN ? 'NUL' : '/dev/null'
 process.env.GIT_CONFIG_NOSYSTEM = '1'
 
 async function git(cwd: string, ...args: string[]) {
@@ -19,7 +20,7 @@ let repo: string
 const quiet = () => {}
 
 beforeAll(async () => {
-  scratch = await mkdtemp(join(tmpdir(), 'aitt-repos-'))
+  scratch = await realpath(await mkdtemp(join(tmpdir(), 'aitt-repos-')))
   home = join(scratch, 'home')
   await mkdir(home)
   repo = join(scratch, 'shop')

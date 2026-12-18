@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { rm } from 'node:fs/promises'
 import { Store } from '../../src/engine/store'
 import { startServer, type RunningServer } from '../../src/server/http'
-import { embeddedUi, uiAssetMap } from '../../src/server/uiAssets'
+import { docsAssetMap, embeddedUi, uiAssetMap } from '../../src/server/uiAssets'
 import { miniCopy } from '../engine/helpers'
 
 // What `bun build --compile --asset ui/dist` puts in Bun.embeddedFiles: Blobs named by build-relative path.
@@ -27,6 +27,16 @@ describe('uiAssetMap', () => {
     expect([...uiAssetMap([new File(['x'], './ui/dist/index.html')]).keys()]).toEqual(['index.html'])
     expect(embeddedUi([files[1]!])).toBeUndefined()
     expect(embeddedUi(files)).toBeDefined()
+  })
+  test('normalizes Windows backslash separators in embedded asset names', () => {
+    const winFiles = [
+      new File(['i'], 'ui\\dist\\index.html'),
+      new File(['j'], 'ui\\dist\\index-abc.js'),
+      new File(['d'], 'site\\dist\\docs\\index.html'),
+      new File(['p'], 'site\\dist\\docs\\start\\install\\index.html'),
+    ]
+    expect([...uiAssetMap(winFiles).keys()].sort()).toEqual(['index-abc.js', 'index.html'])
+    expect([...docsAssetMap(winFiles).keys()].sort()).toEqual(['index.html', 'start/install/index.html'])
   })
 })
 

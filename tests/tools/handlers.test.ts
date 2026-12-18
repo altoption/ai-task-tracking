@@ -477,11 +477,11 @@ describe('project and meta tools', () => {
     const pf = join(root, 'projects/support/project.md')
     const before = await readFile(pf, 'utf8')
     const base = s.projects.get('support')!.description
-    await writeFile(pf, before.replace(/\n---\n([\s\S]*)$/, (_m, body) => `\n---\n${body.trimEnd()}\nHAND EDIT\n`)) // watcher not running in tests
+    await writeFile(pf, before.replace(/\r?\n---\r?\n([\s\S]*)$/, (_m, body) => `\n---\n${body.trimEnd()}\nHAND EDIT\n`)) // watcher not running in tests
     expect(s.projects.get('support')!.description).toBe(base)
     await expect(call('save_project', { id: 'support', description: 'mine', baseDescription: base })).rejects.toThrow(/description changed/)
     // without a base: written on top of the fresh file, unrelated front-matter keys survive
-    await writeFile(pf, (await readFile(pf, 'utf8')).replace('\n---\n', '\nhand_key: keep-me\n---\n'))
+    await writeFile(pf, (await readFile(pf, 'utf8')).replace(/\r?\n---\r?\n/, '\nhand_key: keep-me\n---\n'))
     await call('save_project', { id: 'support', state: 'Paused' })
     expect(await readFile(pf, 'utf8')).toContain('hand_key: keep-me')
     expect(await readFile(pf, 'utf8')).toContain('HAND EDIT')

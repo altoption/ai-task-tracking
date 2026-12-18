@@ -3,7 +3,8 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { cleanName, clientOf, findClient, isProjectDir, resolveSessionWorkspace, resolveWorkspace } from '../../src/mcp/workspace'
+import { cleanName, clientOf, findClient, isProjectDir, parseWinProcJson, resolveSessionWorkspace, resolveWorkspace } from '../../src/mcp/workspace'
+import { posixTest } from '../macos'
 
 const base = realpathSync(mkdtempSync(join(tmpdir(), 'tracker-ws-')))
 afterAll(() => rmSync(base, { recursive: true, force: true }))
@@ -88,6 +89,34 @@ describe('findClient (injected ps)', () => {
     // Not asserting a client (depends on who runs the tests); just that the live walk doesn't throw.
     expect(typeof findClient(process.ppid)).toBe('object')
   })
+  test('Windows executables, backslash paths, quoted runner args, and excluding our own app', () => {
+    expect(clientOf('C:\\Users\\u\\AppData\\Local\\Programs\\cursor\\Cursor.exe')).toBe('cursor')
+    expect(clientOf('C:\\Program Files\\Microsoft VS Code\\Code.exe')).toBe('vscode')
+    expect(clientOf('C:\\Users\\u\\AppData\\Local\\Programs\\Microsoft VS Code Insiders\\Code - Insiders.exe')).toBe('vscode')
+    expect(clientOf('C:\\Users\\u\\AppData\\Local\\Programs\\VSCodium\\VSCodium.exe')).toBe('vscode')
+    expect(clientOf('C:\\Users\\u\\AppData\\Local\\Programs\\Windsurf\\Windsurf.exe')).toBe('windsurf')
+    expect(clientOf('C:\\Users\\u\\AppData\\Local\\AnthropicClaude\\app-1.0.0\\claude.exe')).toBe('claude-desktop')
+    expect(clientOf('C:\\Program Files\\Claude\\Claude.exe')).toBe('claude-desktop')
+    expect(clientOf('C:\\Users\\u\\.local\\bin\\claude.exe')).toBe('claude-code')
+    expect(clientOf('C:\\Users\\u\\AppData\\Roaming\\npm\\claude.cmd')).toBe('claude-code')
+    expect(clientOf('C:\\Users\\u\\scoop\\shims\\codex.exe')).toBe('codex')
+    expect(clientOf('C:\\Users\\u\\AppData\\Roaming\\npm\\gemini.cmd')).toBe('gemini')
+    expect(clientOf('C:\\Program Files\\nodejs\\node.exe', '"C:\\Program Files\\nodejs\\node.exe" "C:\\Users\\u\\AppData\\Roaming\\npm\\node_modules\\@anthropic-ai\\claude-code\\cli.js"')).toBe('claude-code')
+    expect(clientOf('C:\\Program Files\\nodejs\\node.exe', '"C:\\Program Files\\nodejs\\node.exe" "C:\\Tools\\codex.js" --flag')).toBe('codex')
+    expect(clientOf('C:\\Users\\u\\.bun\\bin\\bun.exe', 'bun.exe "C:\\Users\\u\\AppData\\Roaming\\npm\\node_modules\\@google\\gemini-cli\\dist\\index.js"')).toBe('gemini')
+    expect(clientOf('C:\\Users\\u\\AppData\\Local\\AI Task Tracking\\AITaskTracking.exe')).toBeUndefined()
+    expect(clientOf('C:\\Users\\u\\AppData\\Local\\AI Task Tracking\\bin\\aitt.exe')).toBeUndefined()
+  })
+  test('parseWinProcJson handles array, single object, empty and malformed output; findClient stops on cycles', () => {
+    const arr = parseWinProcJson('[{"pid":20,"ppid":10,"exe":"C:\\\\Windows\\\\cmd.exe","args":"cmd"},{"pid":10,"ppid":1,"exe":"C:\\\\Tools\\\\codex.exe","args":""}]')
+    expect(findClient(20, (p) => arr.get(p))).toEqual({ client: 'codex', session: '10' })
+    const single = parseWinProcJson('{"pid":30,"ppid":1,"exe":"C:\\\\Program Files\\\\Microsoft VS Code\\\\Code.exe","args":""}')
+    expect(findClient(30, (p) => single.get(p))).toEqual({ client: 'vscode', session: '30' })
+    expect(parseWinProcJson('').size).toBe(0)
+    expect(parseWinProcJson('not json').size).toBe(0)
+    const cyclic: Record<number, { ppid: number; exe: string }> = { 5: { ppid: 6, exe: 'sh' }, 6: { ppid: 5, exe: 'sh' } }
+    expect(findClient(5, (p) => cyclic[p])).toEqual({})
+  })
 })
 
 describe('isProjectDir', () => {
@@ -97,6 +126,19 @@ describe('isProjectDir', () => {
     ['/home/u/Applications/AI Task Tracking.app', false], ['/System/Library', false],
     ['/home/u/code/web', true], ['/tmp/x', true],
   ])('%s -> %p', (cwd, want) => expect(isProjectDir(cwd as string, home)).toBe(want as boolean))
+
+  const winHome = 'C:\\Users\\u'
+  test.each([
+    ['C:\\', false], ['C:', false], ['c:/', false],
+    [winHome, false], ['c:\\users\\u\\', false], ['C:\\Users', false],
+    ['C:\\Windows', false], ['C:\\Windows\\System32', false],
+    ['C:\\Program Files\\Cursor', false], ['C:\\Program Files (x86)\\Tool', false],
+    ['C:\\Users\\u\\AppData\\Local\\Programs\\cursor', false],
+    ['C:\\Users\\u\\AppData\\Local\\AI Task Tracking', false],
+    ['C:\\Users\\u\\AppData\\Local\\AI Task Tracking\\bin', false],
+    ['C:\\Users\\u\\code\\web', true], ['D:\\work\\repo', true],
+    ['C:\\Users\\u\\AppData\\Local\\Temp\\ws', true],
+  ])('win %s -> %p', (cwd, want) => expect(isProjectDir(cwd as string, winHome)).toBe(want as boolean))
 })
 
 describe('resolveSessionWorkspace', () => {
@@ -145,6 +187,9 @@ describe('resolveSessionWorkspace: fallbacks behave as before', () => {
     expect((await r('team/web\napp')).workspace).toBe('webapp')
     expect((await r('evil\u0007\u001b[31m')).workspace).toBe('evil[31m')
     expect((await r('\n\t')).workspace).toBe('')
+    expect(cleanName('odd\nname')).toBe('oddname')
+  })
+  posixTest('roots folder with newline in its name is sanitized to cleanName', async () => {
     const odd = join(base, 'odd\nname'); mkdirSync(odd)
     const viaRoot = await resolveSessionWorkspace({ cwd: '/', userHome: fakeHome, env: {}, listRoots: async () => [pathToFileURL(odd).href] })
     expect(viaRoot).toEqual({ workspace: 'oddname', via: 'roots', dir: odd })

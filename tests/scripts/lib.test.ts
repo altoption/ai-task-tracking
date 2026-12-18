@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from 'bun:test'
 import { chmod, copyFile, lstat, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { macTest } from '../macos'
+import { macTest, posixDescribe } from '../macos'
 
 /**
  * scripts/lib.sh, function by function, in `bash` with a temp HOME and stubs first on PATH. "Running apps" are
@@ -72,7 +72,7 @@ esac
   return { base, home, log, sh, fakeApp, pref, calls: async () => (await readFile(log, 'utf8')).split('\n').filter(Boolean) }
 }
 
-describe('scripts/lib.sh', () => {
+posixDescribe('scripts/lib.sh', () => {
   test('version_ge', async () => {
     const { sh } = await sandbox()
     const ge = (a: string, b: string) => sh(`version_ge ${a} ${b}`).code === 0
@@ -183,7 +183,7 @@ describe('scripts/lib.sh', () => {
  * The data folder an install uses (install_tracker_home, what scripts/install.sh runs; saved_tracker_home, what
  * ./install.sh reads): a folder saved under the app's earlier bundle ids is adopted, never a new default one.
  */
-describe('scripts/lib.sh: the data folder saved under the app\'s earlier bundle ids', () => {
+posixDescribe('scripts/lib.sh: the data folder saved under the app\'s earlier bundle ids', () => {
   const CURRENT = 'io.github.altoption.ai-task-tracking', NEWER = 'dev.tracker.menubar', OLDER = 'com.q-pac.ai-task-tracking'
 
   test('only dev.tracker.menubar has trackerHome: the install uses it, saves it in the current domain, creates nothing', async () => {

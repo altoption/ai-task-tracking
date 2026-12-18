@@ -6,9 +6,10 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNod
 import type { ThemeOut } from '../../src/engine/themes'
 import { useAppSettings, type AppSettingsApi } from '../appSettings'
 import { getHealth, listedProjects, NO_PROJECT, setProjectHidden, setTheme, useTracker, type TrackerState } from '../client'
+import { uiPlatform, type UiPlatform } from '../platform'
 import { replaceRoute } from '../router'
 import {
-  agentStatus, APP_GROUPS, backupStatus, CHECKING, engineStatus, nextSettingsTab, SETTINGS_TABS, type AppRow, type HealthInfo, type SettingsTab, type StatusLine,
+  agentStatus, appGroupsFor, backupStatus, CHECKING, engineStatus, nextSettingsTab, SETTINGS_TABS, type AppRow, type HealthInfo, type SettingsTab, type StatusLine,
 } from '../settingsModel'
 import { makeThemePick } from './Palette'
 import { DOCS_HREF, isOpen } from './Sidebar'
@@ -138,7 +139,7 @@ function StatusStrip({ state }: { state: TrackerState }) {
   )
 }
 
-/** The little picture on a theme card; Match macOS shows Dark and Light side by side. */
+/** The little picture on a theme card; Match system shows Dark and Light side by side. */
 export function themePreview(t: ThemeOut, list: readonly ThemeOut[]): { background: string; accent: string; text: string } | null {
   if (t.base !== 'system') return { background: t.colors.panel ?? '', accent: t.colors.accent ?? '', text: t.colors.text ?? '' }
   const colors = (id: string) => { const x = list.find((y) => y.id === id); return x && x.base !== 'system' ? x.colors : undefined }
@@ -184,7 +185,7 @@ function Appearance({ state }: { state: TrackerState }) {
   )
 }
 
-function Projects({ rows }: { rows: ProjectRow[] }) {
+function Projects({ rows, platform }: { rows: ProjectRow[]; platform: UiPlatform }) {
   // What was just asked for, until the engine's snapshot agrees (or the request fails): the switch moves at once.
   const [wanted, setWanted] = useState<Record<string, boolean>>({})
   const [error, setError] = useState('')
@@ -216,13 +217,13 @@ function Projects({ rows }: { rows: ProjectRow[] }) {
         {error && <div className="form-error settings-error" role="alert">{error}</div>}
       </Group>
       <Group title="About hiding">
-        <Row name="Direct links still open a hidden project" desc="Hidden projects leave the sidebar, lists, Home, search, the board and the menu bar. Agents still see every project." />
+        <Row name="Direct links still open a hidden project" desc={`Hidden projects leave the sidebar, lists, Home, search, the board and the ${platform === 'win' ? 'system tray' : 'menu bar'}. Agents still see every project.`} />
       </Group>
     </>
   )
 }
 
-export function SettingsView({ tab, state, app, onTab }: { tab: SettingsTab; state: TrackerState; app: AppSettingsApi | null; onTab: (t: SettingsTab) => void }) {
+export function SettingsView({ tab, state, app, onTab, platform = uiPlatform() }: { tab: SettingsTab; state: TrackerState; app: AppSettingsApi | null; onTab: (t: SettingsTab) => void; platform?: UiPlatform }) {
   const rows = useMemo(() => settingsProjects(state), [state.projects, state.hidden, state.config, state.issues])
   const count = hiddenCount(rows)
   const onKey = (e: KeyboardEvent) => {
@@ -248,8 +249,8 @@ export function SettingsView({ tab, state, app, onTab }: { tab: SettingsTab; sta
       <div id="settings-panel" role="tabpanel" aria-labelledby={tabId(tab)} tabIndex={0}>
         {tab === 'general' && <StatusStrip state={state} />}
         {tab === 'appearance' && <Appearance state={state} />}
-        {tab === 'projects' && <Projects rows={rows} />}
-        {APP_GROUPS[tab].map((g) => (
+        {tab === 'projects' && <Projects rows={rows} platform={platform} />}
+        {appGroupsFor(platform)[tab].map((g) => (
           <Group key={g.title} title={g.title}>
             {g.rows.map((r) => <AppSettingRow key={r.label} row={r} app={app} />)}
           </Group>

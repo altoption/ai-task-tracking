@@ -3,10 +3,12 @@ import { existsSync } from 'node:fs'
 import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { baseOf, branchDiff, parseNumstat, plausibleBranch, runGit, splitPatch } from '../../src/engine/diff'
+import { baseOf, branchDiff, buildGitEnv, parseNumstat, PASS_ENV, plausibleBranch, runGit, safeConfig, splitPatch } from '../../src/engine/diff'
+import { IS_WIN } from '../../src/shared/platform'
+import { rmTemp } from './helpers'
 
 // Isolate from the user's git config.
-process.env.GIT_CONFIG_GLOBAL = '/dev/null'
+process.env.GIT_CONFIG_GLOBAL = IS_WIN ? 'NUL' : '/dev/null'
 process.env.GIT_CONFIG_NOSYSTEM = '1'
 
 async function git(cwd: string, ...args: string[]) {
@@ -40,7 +42,7 @@ beforeAll(async () => {
   await git(repo, 'commit', '-q', '-m', 'later on main')
   await git(repo, 'branch', 'same-as-main')
 })
-afterAll(async () => { await rm(scratch, { recursive: true, force: true }) })
+afterAll(async () => { await rmTemp(scratch) })
 
 describe('pure parts', () => {
   test('parseNumstat reads counts, binaries and renames', () => {
@@ -57,6 +59,27 @@ describe('pure parts', () => {
   test('plausibleBranch refuses option-like and odd names', () => {
     for (const b of ['feat/x', 'jolt-8-verify', 'a.b_c']) expect(plausibleBranch(b)).toBe(true)
     for (const b of ['', '-p', '--output=/tmp/x', 'a b', 'a..b~1', 'x:y', 'a\nb']) expect(plausibleBranch(b)).toBe(false)
+  })
+  test('safeConfig uses NUL on Windows and /dev/null on POSIX; buildGitEnv forwards Windows runtime vars', () => {
+    expect(safeConfig(true)).toContain('core.hooksPath=NUL')
+    expect(safeConfig(false)).toContain('core.hooksPath=/dev/null')
+    expect(PASS_ENV).toEqual(expect.arrayContaining(['SYSTEMROOT', 'WINDIR', 'COMSPEC', 'USERPROFILE', 'TEMP', 'TMP', 'PATHEXT']))
+    const env = buildGitEnv({
+      Path: 'C:\\Program Files\\Git\\cmd',
+      SystemRoot: 'C:\\Windows',
+      Temp: 'C:\\Temp',
+      UserProfile: 'C:\\Users\\u',
+      PATHEXT: '.COM;.EXE',
+      GIT_DIR: 'C:\\evil',
+      GIT_EXTERNAL_DIFF: 'evil.bat',
+    }, 'win32')
+    expect(env.PATH).toBe('C:\\Program Files\\Git\\cmd')
+    expect(env.SYSTEMROOT).toBe('C:\\Windows')
+    expect(env.TEMP).toBe('C:\\Temp')
+    expect(env.USERPROFILE).toBe('C:\\Users\\u')
+    expect(env.PATHEXT).toBe('.COM;.EXE')
+    expect(env.GIT_DIR).toBeUndefined()
+    expect(env.GIT_EXTERNAL_DIFF).toBeUndefined()
   })
 })
 
@@ -94,7 +117,7 @@ describe('branchDiff', () => {
     expect(Buffer.byteLength(r.out)).toBeLessThanOrEqual(64)
   })
   test('a hanging git is stopped by the timeout', async () => {
-    const slow = await runGit(repo, ['-c', 'alias.slow=!sleep 5', 'slow'], { timeoutMs: 200 })
+    const slow = await runGit(repo, ['-c', 'alias.slow=!sleep 2', 'slow'], { timeoutMs: 200 })
     expect(slow.ok).toBe(false)
     expect(slow.err).toContain('timed out')
   })
@@ -118,15 +141,18 @@ describe('a repo whose config tries to run programs', () => {
     await writeFile(obj, `${signed}\n`)
     await git(evil, 'update-ref', 'refs/heads/feat/z', await git(evil, 'hash-object', '-t', 'commit', '-w', obj))
     const marker = join(scratch, 'pwned')
+    const markerSh = marker.replace(/\\/g, '/')
     const script = join(scratch, 'boom.sh')
-    await writeFile(script, `#!/bin/sh\ntouch "${marker}"\n`)
+    const scriptSh = script.replace(/\\/g, '/')
+    await writeFile(script, `#!/bin/sh\ntouch "${markerSh}"\n`)
     await chmod(script, 0o755)
     const hooks = join(scratch, 'hooks')
-    await Bun.write(join(hooks, 'post-checkout'), `#!/bin/sh\ntouch "${marker}"\n`)
+    const hooksSh = hooks.replace(/\\/g, '/')
+    await Bun.write(join(hooks, 'post-checkout'), `#!/bin/sh\ntouch "${markerSh}"\n`)
     for (const [k, v] of [
-      ['core.fsmonitor', script], ['core.hooksPath', hooks], ['core.pager', script], ['diff.external', script],
-      ['diff.boom.textconv', script], ['diff.boom.command', script], ['log.showSignature', 'true'], ['gpg.program', script],
-      ['pager.diff', script], ['pager.log', script], ['core.sshCommand', script],
+      ['core.fsmonitor', scriptSh], ['core.hooksPath', hooksSh], ['core.pager', scriptSh], ['diff.external', scriptSh],
+      ['diff.boom.textconv', scriptSh], ['diff.boom.command', scriptSh], ['log.showSignature', 'true'], ['gpg.program', scriptSh],
+      ['pager.diff', scriptSh], ['pager.log', scriptSh], ['core.sshCommand', scriptSh],
     ]) await git(evil, 'config', k!, v!)
     // Sanity: the planted config does fire for a plain git call.
     const fired = async (args: string[]) => {

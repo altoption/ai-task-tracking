@@ -1,6 +1,6 @@
 import Foundation
 
-/// One theme as /api/health lists it (`theme.themes`): id, name, base (`dark`, `light`, or `system` for Match macOS)
+/// One theme as /api/health lists it (`theme.themes`): id, name, base (`dark`, `light`, or `system` for Match system)
 /// and the background color (`bg`, none for `system`).
 public struct ThemeEntry: Equatable {
     public let id: String
@@ -67,7 +67,7 @@ public struct WindowLook: Equatable {
     public let darkBackground: RGBA
     public let lightBackground: RGBA
 
-    /// Dark's and Light's backgrounds (Match macOS without a list), and Graphite's: the default theme's window before
+    /// Dark's and Light's backgrounds (Match system without a list), and Graphite's: the default theme's window before
     /// the app has heard of any theme (the `bg` token in src/engine/themes.ts).
     public static let darkBg = RGBA(hex: "#101012")!
     public static let lightBg = RGBA(hex: "#f4f4f6")!
@@ -91,7 +91,7 @@ public enum ThemeSetting {
         ThemeEntry(id: "graphite", name: "Graphite", base: "dark", bg: "#141619"),
         ThemeEntry(id: "dark", name: "Dark", base: "dark", bg: "#101012"),
         ThemeEntry(id: "light", name: "Light", base: "light", bg: "#f4f4f6"),
-        ThemeEntry(id: "system", name: "Match macOS", base: "system"),
+        ThemeEntry(id: "system", name: "Match system", base: "system"),
     ]
 
     /// The engine's list as last stored (`themeList`), else the built-ins every engine has.
@@ -109,7 +109,7 @@ public enum ThemeSetting {
         if defaults.string(forKey: SettingKey.theme) != state.effective { defaults.set(state.effective, forKey: SettingKey.theme) }
     }
 
-    /// The window look for `selected`. Match macOS follows the system with Dark's and Light's backgrounds; an
+    /// The window look for `selected`. Match system follows the system with Dark's and Light's backgrounds; an
     /// unknown id looks like the default, Graphite.
     public static func look(selected: String, themes: [ThemeEntry]) -> WindowLook {
         let bg = { (id: String, fallback: RGBA) in themes.first { $0.id == id }?.bg.flatMap(RGBA.init(hex:)) ?? fallback }

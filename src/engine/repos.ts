@@ -8,7 +8,8 @@
  */
 import { statSync } from 'node:fs'
 import { mkdir, readFile } from 'node:fs/promises'
-import { basename, dirname, isAbsolute, join } from 'node:path'
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
+import { pathEquals } from '../shared/platform'
 import { atomicWrite } from '../store/atomic'
 import { runGit } from './diff'
 
@@ -22,9 +23,11 @@ const isDir = (p: string) => { try { return statSync(p).isDirectory() } catch { 
 async function probe(dir: string): Promise<{ commonDir: string; name: string } | undefined> {
   if (!isAbsolute(dir) || !isDir(dir)) return undefined
   const r = await runGit(dir, ['rev-parse', '--path-format=absolute', '--git-common-dir'], { timeoutMs: 2000, maxBytes: 4096 })
-  const commonDir = r.ok ? r.out.trim() : ''
-  if (!commonDir) return undefined
-  return { commonDir, name: basename(basename(commonDir) === '.git' ? dirname(commonDir) : dir) }
+  const rawCommon = r.ok ? r.out.trim() : ''
+  if (!rawCommon) return undefined
+  const commonDir = resolve(rawCommon)
+  const normDir = resolve(dir)
+  return { commonDir, name: basename(basename(commonDir) === '.git' ? dirname(commonDir) : normDir) }
 }
 
 export class RepoMap {
@@ -50,11 +53,12 @@ export class RepoMap {
 
   /** Record `dir` for `workspace` when it is a git repo of that name. Cheap when already known. */
   async learn(workspace: string | undefined, dir: unknown): Promise<void> {
-    if (!workspace || workspace === 'external' || typeof dir !== 'string') return
-    if (this.entries[workspace]?.dir === dir) return // own keys only: the map has no prototype
-    const p = await probe(dir)
+    if (!workspace || workspace === 'external' || typeof dir !== 'string' || !isAbsolute(dir)) return
+    const normDir = resolve(dir)
+    if (this.entries[workspace] && pathEquals(this.entries[workspace]!.dir, normDir)) return // own keys only: the map has no prototype
+    const p = await probe(normDir)
     if (!p || p.name !== workspace) return
-    this.entries[workspace] = { dir, commonDir: p.commonDir }
+    this.entries[workspace] = { dir: normDir, commonDir: p.commonDir }
     const body = `${JSON.stringify(this.entries, null, 2)}\n`
     this.writing = this.writing.then(async () => {
       await mkdir(dirname(reposPath(this.root)), { recursive: true })
@@ -70,6 +74,6 @@ export class RepoMap {
     const e = this.entries[workspace]
     if (!e) return undefined
     const p = await probe(e.dir)
-    return p && p.commonDir === e.commonDir && p.name === workspace ? e.dir : undefined
+    return p && pathEquals(p.commonDir, e.commonDir) && p.name === workspace ? e.dir : undefined
   }
 }

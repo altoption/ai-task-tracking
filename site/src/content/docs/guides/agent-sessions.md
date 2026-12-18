@@ -11,14 +11,15 @@ This page uses Claude Code as the example; other tools connect the same way (see
 ## How a session connects
 
 - `aitt setup` registers the MCP server once at **user scope** as `ai-task-tracking` (stdio):
-  `~/Applications/AI Task Tracking.app/Contents/Resources/aitt mcp` with `AITT_HOME=<your data folder>`. Every repo
+  `~/Applications/AI Task Tracking.app/Contents/Resources/aitt mcp` (macOS) or
+  `%LOCALAPPDATA%\AI Task Tracking\bin\aitt.exe mcp` (Windows) with `AITT_HOME=<your data folder>`. Every repo
   gets it; there is no per-repo setup. `claude mcp get ai-task-tracking` shows the entry.
 - The tools are `mcp__ai-task-tracking__save_issue`, `…__whats_next` and so on.
 - The server learns the session's **workspace** from its working folder: the git repo's name (worktrees resolve to
   the main repo, submodules to their own name), or the folder name outside git. The branch and the agent tool are
   recorded too. Agents never pass these.
-- The app must be running (menu bar; **Settings ▸ Launch at login**). If it isn't, tools return "AI Task Tracking
-  isn't running — open it from the menu bar".
+- The app must be running (menu bar or system tray; **Settings ▸ Launch at login**). If it isn't, tools return
+  "AI Task Tracking isn't running — open it from the menu bar or system tray (or run: aitt serve).".
 - A session loads MCP servers only when it starts: **restart sessions** that were open before setup (exit, then
   `claude` again).
 
@@ -36,7 +37,7 @@ The mapping is only the default when an agent omits `project`; agents can file i
 
 ## Starting in a repo
 
-1. Make sure AI Task Tracking is running (menu-bar icon).
+1. Make sure AI Task Tracking is running (menu-bar or system-tray icon).
 2. Start a fresh session in the repo (`cd ~/code/web-app && claude`). `/mcp` should list `ai-task-tracking` as
    connected.
 3. Say what you want tracked, e.g. "pick up ENG-12" or "plan the next step of ENG-9 as child issues".
@@ -78,7 +79,7 @@ under *While working*:
 - Pausing (ending the session or switching issues): leave a one-line handoff comment: what's done, what's next, what's blocking.
 ```
 
-Attempts come from this Mac's activity log (`.tracker/events.jsonl`), so they start when that log does: on a fresh
+Attempts come from this computer's activity log (`.tracker/events.jsonl`), so they start when that log does: on a fresh
 clone, or for work from before it, the only attempt known is the issue's last agent writer (`touched_by`).
 
 ## Tool reference (short)

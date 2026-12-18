@@ -1,5 +1,6 @@
 import { realpathSync, statSync } from 'node:fs'
-import { join, resolve, sep } from 'node:path'
+import { join, resolve } from 'node:path'
+import { isPathInside } from '../shared/platform'
 import type { Actor, Issue, IssueSummary } from '../model'
 import { readFeed, type FeedEvent } from '../engine/eventlog'
 import { FEED_SINCE_MAX } from '../shared/feed'
@@ -266,7 +267,7 @@ export function serveDataFile(root: string, rawSlug: string, rawName: string): R
   try {
     if (!statSync(full).isFile()) return fail(404, 'not found')
     const real = realpathSync(full)
-    if (!real.startsWith(realpathSync(dir) + sep)) return fail(404, 'not found')
+    if (!isPathInside(real, realpathSync(dir))) return fail(404, 'not found')
   } catch { return fail(404, 'not found') }
   const ext = name.slice(name.lastIndexOf('.') + 1).toLowerCase()
   return new Response(Bun.file(full), { headers: { 'content-type': FILE_MIME[ext] ?? 'application/octet-stream', ...FILE_HEADERS } })

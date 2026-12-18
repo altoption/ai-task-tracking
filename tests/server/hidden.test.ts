@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { hiddenHealth, visibleParts } from '../../src/engine/hidden'
+import { hiddenHealth, inHiddenFolder, visibleParts } from '../../src/engine/hidden'
 import { Store, type ChangeEvent } from '../../src/engine/store'
 import { readConfig } from '../../src/store/metaFiles'
 import { callTool } from '../../src/tools/handlers'
@@ -349,8 +349,16 @@ describe('nothing of a hidden project reaches the UI through visible issues', ()
     expect((await get('/api/snapshot')).errors.map((e: any) => e.path)).not.toContain(bad)
     expect(wireEvent(store, { kind: 'error', path: bad, message: 'x' })).toBeNull()
     expect(wireEvent(store, { kind: 'file', path: 'projects/support/files/a.png' })).toBeNull()
+    expect(wireEvent(store, { kind: 'file', path: 'projects\\support\\files\\a.png' })).toBeNull()
     expect(wireEvent(store, { kind: 'file', path: 'projects/acme-app/files/a.png' })).not.toBeNull()
+    expect(wireEvent(store, { kind: 'file', path: 'projects\\acme-app\\files\\a.png' })).not.toBeNull()
     expect(wireEvent(store, { kind: 'file', path: 'AGENTS.md' })).not.toBeNull()
+    expect(inHiddenFolder(store, bad)).toBe(true)
+    expect(inHiddenFolder(store, 'projects/support/files/a.png')).toBe(true)
+    expect(inHiddenFolder(store, 'projects\\support\\files\\a.png')).toBe(true)
+    expect(inHiddenFolder(store, 'projects/acme-app/files/a.png')).toBe(false)
+    expect(inHiddenFolder(store, 'projects\\acme-app\\files\\a.png')).toBe(false)
+    expect(inHiddenFolder(store, join(root, 'projects', 'acme-app', 'issues', 'Q-1.md'))).toBe(false)
   })
 
   test('config.nextNumber leaves out keys only hidden projects use', async () => {

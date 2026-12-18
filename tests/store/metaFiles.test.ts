@@ -1,12 +1,13 @@
 import { describe, expect, test } from 'bun:test'
 import { mkdir, mkdtemp, readFile, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, sep } from 'node:path'
 import type { Project, View } from '../../src/model'
 import { parseIssue } from '../../src/store/issueFile'
 import {
   deriveKey, initFolder, readConfig, readLabels, readProject, readViews, writeConfig, writeLabels, writeProject, writeView,
 } from '../../src/store/metaFiles'
+import { trySymlink } from '../macos'
 
 const fixture = join(import.meta.dir, '../fixtures/mini')
 const tmp = () => mkdtemp(join(tmpdir(), 'tracker-meta-'))
@@ -37,6 +38,9 @@ describe('metaFiles', () => {
     for (const s of ['save_issues', 'blockedBy', 'Waiting', 'Needs decision', 'baseDescription', "isn't running", "didn't reply"]) expect(agents).toContain(s)
     expect(agents.startsWith('# AI Task Tracking')).toBe(true)
     expect(agents).toContain('aitt://issue/')
+    expect(agents).toContain('on this computer')
+    expect(agents).toContain('from the menu bar or system tray')
+    expect(agents).not.toContain('on this Mac')
     expect(agents).not.toMatch(/\bTracker\b|tracker:\/\//)
     expect(agents).not.toMatch(/Scope\/\*|Env\//)
     expect(Object.keys((await readConfig(root)).nextNumber)).toEqual([])
@@ -74,6 +78,7 @@ describe('metaFiles', () => {
     }
     await writeProject(join(root, 'projects/demo'), p)
     expect(await readProject(join(root, 'projects/demo'))).toEqual(p)
+    expect((await readProject(join(root, 'projects', 'demo') + sep)).slug).toBe('demo')
 
     const v: View = {
       slug: 'mine', name: 'Mine',
@@ -223,7 +228,7 @@ describe('metaFiles', () => {
 
 describe('final fix: .gitignore migration never follows a symlink', () => {
   test('a symlinked .gitignore is left alone and its target is not copied in', async () => {
-    const { mkdtemp, readFile: rf, readlink, symlink, writeFile: wf, lstat } = await import('node:fs/promises')
+    const { mkdtemp, readFile: rf, readlink, writeFile: wf, lstat } = await import('node:fs/promises')
     const { tmpdir } = await import('node:os')
     const { join: j } = await import('node:path')
     const { ensureGitignoreLine } = await import('../../src/store/metaFiles')
@@ -231,7 +236,7 @@ describe('final fix: .gitignore migration never follows a symlink', () => {
     const outside = await mkdtemp(j(tmpdir(), 'tracker-secret-'))
     const secret = j(outside, 'secret.txt')
     await wf(secret, 'TOP SECRET\n')
-    await symlink(secret, j(root, '.gitignore'))
+    if (!(await trySymlink(secret, j(root, '.gitignore'), 'file'))) return
     const warn = console.warn
     const msgs: unknown[] = []
     console.warn = (...a: unknown[]) => { msgs.push(a) }
@@ -262,5 +267,31 @@ describe('final fix: .gitignore migration never follows a symlink', () => {
     await wf(j(none, '.gitignore'), 'a')
     expect(await ensureGitignoreLine(none, '.*.tmp')).toBe(true)
     expect(await rf(j(none, '.gitignore'), 'utf8')).toBe('a\n.*.tmp\n')
+    const dirCase = await mkdtemp(j(tmpdir(), 'tracker-gi-'))
+    await mkdir(j(dirCase, '.gitignore'))
+    console.warn = () => {}
+    try { expect(await ensureGitignoreLine(dirCase, '.*.tmp')).toBe(false) } finally { console.warn = warn }
+  })
+
+  test('readRegularFile without O_NOFOLLOW (Windows fallback) rejects symlinks and dirs, reads regular and missing', async () => {
+    const { mkdtemp, writeFile: wf } = await import('node:fs/promises')
+    const { tmpdir } = await import('node:os')
+    const { join: j } = await import('node:path')
+    const { readRegularFile } = await import('../../src/store/metaFiles')
+    const root = await mkdtemp(j(tmpdir(), 'tracker-reg-'))
+    const target = j(root, 'target.txt')
+    const linkPath = j(root, 'link.txt')
+    const sub = j(root, 'sub')
+    await wf(target, 'hello\n')
+    const linked = await trySymlink(target, linkPath, 'file')
+    await mkdir(sub)
+    const warn = console.warn
+    console.warn = () => {}
+    try {
+      expect(await readRegularFile(j(root, 'missing.txt'), 1024, undefined)).toBe('')
+      expect(await readRegularFile(target, 1024, undefined)).toBe('hello\n')
+      if (linked) expect(await readRegularFile(linkPath, 1024, undefined)).toBeNull()
+      expect(await readRegularFile(sub, 1024, undefined)).toBeNull()
+    } finally { console.warn = warn }
   })
 })

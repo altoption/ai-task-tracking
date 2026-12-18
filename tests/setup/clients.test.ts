@@ -1,11 +1,12 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 import { chmod, lstat, mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import {
-  agentGuidance, clientStatus, CLIENTS, configPath, connectClient, cursorRule, detectClient, disconnectClient, guidancePath, type ClientId,
+  agentGuidance, clientStatus, CLIENTS, configPath, connectClient, cursorRule, detectClient, disconnectClient, guidancePath, type ClientCtx, type ClientId,
 } from '../../src/setup/clients'
 import { SKILL_TEXT } from '../../src/setup/setup'
+import { posixDescribe, posixTest } from '../macos'
 
 /** Every test runs in a fake HOME under the temp dir; nothing here reads or writes a real client config. */
 const temps: string[] = []
@@ -22,14 +23,17 @@ const BIN = '/home/x/Applications/AI Task Tracking.app/Contents/Resources/aitt'
 const DATA = '/home/x/AITaskTracking'
 const target = { binary: BIN, home: DATA }
 const write = async (p: string, s: string) => { await mkdir(dirname(p), { recursive: true }); await writeFile(p, s) }
-const backups = async (p: string) => (await readdir(dirname(p))).filter((f) => f.startsWith(`${p.split('/').pop()}.bak-aitt-`))
+const backups = async (p: string) => (await readdir(dirname(p))).filter((f) => f.startsWith(`${basename(p)}.bak-aitt-`))
 
 describe('guidance comes from one source (the skill)', () => {
   test('agentGuidance is the skill\'s workflow section under a product heading', () => {
-    const section = /<!-- aitt:guidance:start[^>]*-->\n([\s\S]*?)<!-- aitt:guidance:end -->/.exec(SKILL_TEXT)![1]!.trim()
+    const section = /<!-- aitt:guidance:start[^>]*-->\r?\n([\s\S]*?)<!-- aitt:guidance:end -->/.exec(SKILL_TEXT.replaceAll('\r\n', '\n'))![1]!.trim()
     const g = agentGuidance()
     expect(g).toContain(section)
     expect(g).toMatch(/^## Issue tracking: AI Task Tracking/)
+    expect(g).toContain('on this computer')
+    expect(g).toContain('menu bar or system tray')
+    expect(g).not.toContain('on this Mac')
     for (const s of ['save_milestone', 'aitt://issue/', "isn't running", 'ai-task-tracking']) expect(g).toContain(s)
   })
   test('the Cursor rule is the same text with always-apply frontmatter', () => {
@@ -38,7 +42,7 @@ describe('guidance comes from one source (the skill)', () => {
 })
 
 describe('detectClient', () => {
-  test('a CLI on PATH counts; an app counts only with its config folder', async () => {
+  posixTest('a CLI on PATH counts; an app counts only with its config folder', async () => {
     const { base, userHome, ctx } = await fakeHome()
     expect(detectClient('codex', ctx)).toBe(false)
     await write(join(base, 'bin', 'codex'), '#!/bin/sh\n'); await chmod(join(base, 'bin', 'codex'), 0o755)
@@ -50,17 +54,18 @@ describe('detectClient', () => {
   })
   test('config paths follow each tool\'s docs', async () => {
     const { userHome, ctx } = await fakeHome()
-    const p = (id: ClientId) => configPath(id, ctx).slice(userHome.length)
+    const macCtx: ClientCtx = { ...ctx, platform: 'darwin' }
+    const p = (id: ClientId) => configPath(id, macCtx).slice(userHome.length).replaceAll('\\', '/')
     expect(p('codex')).toBe('/.codex/config.toml')
     expect(p('cursor')).toBe('/.cursor/mcp.json')
     expect(p('vscode')).toBe('/Library/Application Support/Code/User/mcp.json')
     expect(p('windsurf')).toBe('/.codeium/windsurf/mcp_config.json')
     expect(p('gemini')).toBe('/.gemini/settings.json')
     expect(p('claude-desktop')).toBe('/Library/Application Support/Claude/claude_desktop_config.json')
-    expect(configPath('codex', { ...ctx, env: { CODEX_HOME: '/c' } })).toBe('/c/config.toml')
-    expect(guidancePath('codex', ctx)?.slice(userHome.length)).toBe('/.codex/AGENTS.md')
-    expect(guidancePath('gemini', ctx)?.slice(userHome.length)).toBe('/.gemini/GEMINI.md')
-    expect(guidancePath('cursor', ctx)).toBeUndefined()
+    expect(configPath('codex', { ...macCtx, env: { CODEX_HOME: '/c' } })).toBe(join('/c', 'config.toml'))
+    expect(guidancePath('codex', macCtx)?.slice(userHome.length).replaceAll('\\', '/')).toBe('/.codex/AGENTS.md')
+    expect(guidancePath('gemini', macCtx)?.slice(userHome.length).replaceAll('\\', '/')).toBe('/.gemini/GEMINI.md')
+    expect(guidancePath('cursor', macCtx)).toBeUndefined()
   })
 })
 
@@ -214,7 +219,7 @@ describe('CLIENTS', () => {
   })
 })
 
-describe('file permissions (configs often hold other servers\' API keys)', () => {
+posixDescribe('file permissions (configs often hold other servers\' API keys)', () => {
   const mode = async (p: string) => (await stat(p)).mode & 0o777
   test.each(['codex', 'cursor'] as ClientId[])('%s: a 0600 config stays 0600 after the write, and its backup is 0600', async (id) => {
     const { ctx } = await fakeHome()
@@ -259,7 +264,7 @@ describe('file permissions (configs often hold other servers\' API keys)', () =>
 })
 
 describe('fix round', () => {
-  test('a config that is a symlink to a missing file (e.g. an unmounted dotfiles volume): skipped, link kept', async () => {
+  posixTest('a config that is a symlink to a missing file (e.g. an unmounted dotfiles volume): skipped, link kept', async () => {
     for (const id of ['cursor', 'codex'] as ClientId[]) {
       const { base, ctx } = await fakeHome()
       const cfg = configPath(id, ctx)
@@ -270,11 +275,11 @@ describe('fix round', () => {
       expect(r.status).toBe('skipped')
       expect(r.message).toContain('linked file is missing')
       expect((await lstat(cfg)).isSymbolicLink()).toBe(true)
-      expect(await readdir(dirname(cfg))).toEqual([cfg.split('/').pop()!])
+      expect(await readdir(dirname(cfg))).toEqual([basename(cfg)])
     }
   })
 
-  test('a guidance file that is a broken symlink: the client is skipped, nothing written', async () => {
+  posixTest('a guidance file that is a broken symlink: the client is skipped, nothing written', async () => {
     const { base, ctx } = await fakeHome()
     const gp = guidancePath('codex', ctx)!
     await mkdir(dirname(gp), { recursive: true })
@@ -431,14 +436,16 @@ model = "mini"
 describe('ChatGPT desktop (alias of the Codex config)', () => {
   test('detected by its app or its Application Support folder; shares the Codex file', async () => {
     const { base, userHome, ctx } = await fakeHome()
-    expect(detectClient('chatgpt', ctx)).toBe(false)
+    const macCtx: ClientCtx = { ...ctx, platform: 'darwin' }
+    expect(detectClient('chatgpt', macCtx)).toBe(false)
     await mkdir(join(base, 'Applications', 'ChatGPT.app'), { recursive: true })
-    expect(detectClient('chatgpt', ctx)).toBe(true)
+    expect(detectClient('chatgpt', macCtx)).toBe(true)
     const b = await fakeHome()
+    const bMac: ClientCtx = { ...b.ctx, platform: 'darwin' }
     await mkdir(join(b.userHome, 'Library', 'Application Support', 'com.openai.chat'), { recursive: true })
-    expect(detectClient('chatgpt', b.ctx)).toBe(true)
-    expect(configPath('chatgpt', ctx)).toBe(configPath('codex', ctx))
-    expect(configPath('chatgpt', ctx).slice(userHome.length)).toBe('/.codex/config.toml')
+    expect(detectClient('chatgpt', bMac)).toBe(true)
+    expect(configPath('chatgpt', macCtx)).toBe(configPath('codex', macCtx))
+    expect(configPath('chatgpt', macCtx).slice(userHome.length).replaceAll('\\', '/')).toBe('/.codex/config.toml')
     expect(CLIENTS.chatgpt.sharesWith).toBe('codex')
   })
 })
@@ -449,7 +456,7 @@ describe('ATT-26 fix round', () => {
     const env = { ...ctx.env, CODEX_HOME: '/elsewhere/codex' }
     expect(configPath('chatgpt', { ...ctx, env })).toBe(join(userHome, '.codex', 'config.toml'))
     expect(guidancePath('chatgpt', { ...ctx, env })).toBe(join(userHome, '.codex', 'AGENTS.md'))
-    expect(configPath('codex', { ...ctx, env })).toBe('/elsewhere/codex/config.toml')
+    expect(configPath('codex', { ...ctx, env })).toBe(join('/elsewhere/codex', 'config.toml'))
   })
 
   test('clientStatus says when the writer would refuse, instead of "outdated"', async () => {
@@ -488,5 +495,157 @@ describe('ATT-26 fix round', () => {
       expect((await disconnectClient('codex', ctx)).status).toBe('disconnected')
       expect(await readFile(cfg, 'utf8')).toBe(`model = "m"${eol}`)
     }
+  })
+})
+
+describe('Windows clients (%APPDATA%, MSIX, detection, TOML backslash round-trip)', () => {
+  const WIN_BIN = 'D:\\Apps\\AI Task Tracking\\bin\\aitt.exe'
+  const WIN_DATA = 'D:\\Data\\AITaskTracking'
+  const winTarget = { binary: WIN_BIN, home: WIN_DATA }
+
+  async function winSandbox() {
+    const base = await mkdtemp(join(tmpdir(), 'aitt-win-clients-'))
+    temps.push(base)
+    const userHome = join(base, 'home')
+    const appData = join(base, 'AppData', 'Roaming')
+    const localAppData = join(base, 'AppData', 'Local')
+    const programs = join(localAppData, 'Programs')
+    const binDir = join(base, 'bin')
+    for (const d of [userHome, appData, localAppData, programs, binDir]) await mkdir(d, { recursive: true })
+    const ctx: ClientCtx = {
+      userHome,
+      env: {
+        Path: binDir,
+        AppData: appData,
+        LocalAppData: localAppData,
+        AITT_TEST_APP_SEARCH_DIRS: `${programs};${localAppData}`,
+      },
+      platform: 'win32',
+    }
+    return { base, userHome, appData, localAppData, programs, binDir, ctx }
+  }
+
+  test('config paths use %APPDATA% for VS Code and Claude Desktop, with MSIX fallback', async () => {
+    const sb = await winSandbox()
+    expect(configPath('vscode', sb.ctx)).toBe(join(sb.appData, 'Code', 'User', 'mcp.json'))
+    expect(configPath('claude-desktop', sb.ctx)).toBe(join(sb.appData, 'Claude', 'claude_desktop_config.json'))
+    expect(configPath('codex', sb.ctx)).toBe(join(sb.userHome, '.codex', 'config.toml'))
+    expect(configPath('chatgpt', sb.ctx)).toBe(join(sb.userHome, '.codex', 'config.toml'))
+    expect(configPath('cursor', sb.ctx)).toBe(join(sb.userHome, '.cursor', 'mcp.json'))
+    expect(configPath('windsurf', sb.ctx)).toBe(join(sb.userHome, '.codeium', 'windsurf', 'mcp_config.json'))
+    expect(configPath('gemini', sb.ctx)).toBe(join(sb.userHome, '.gemini', 'settings.json'))
+
+    // Without APPDATA set, falls back to <userHome>/AppData/Roaming.
+    const noAppData: ClientCtx = { userHome: sb.userHome, env: {}, platform: 'win32' }
+    expect(configPath('vscode', noAppData)).toBe(join(sb.userHome, 'AppData', 'Roaming', 'Code', 'User', 'mcp.json'))
+
+    // MSIX Store Claude Desktop config dir is chosen when classic %APPDATA%\Claude is absent.
+    const msixDir = join(sb.localAppData, 'Packages', 'Claude_pzs8sxrjxfjjc', 'LocalCache', 'Roaming', 'Claude')
+    await mkdir(msixDir, { recursive: true })
+    expect(configPath('claude-desktop', sb.ctx)).toBe(join(msixDir, 'claude_desktop_config.json'))
+
+    // If classic config exists, classic wins over an empty MSIX dir.
+    await write(join(sb.appData, 'Claude', 'claude_desktop_config.json'), '{}\n')
+    expect(configPath('claude-desktop', sb.ctx)).toBe(join(sb.appData, 'Claude', 'claude_desktop_config.json'))
+  })
+
+  test('detectClient detects all Windows tools via Path, semicolon app search dirs, and MSIX packages', async () => {
+    const sb = await winSandbox()
+    for (const id of ['codex', 'chatgpt', 'cursor', 'vscode', 'windsurf', 'gemini', 'claude-desktop'] as ClientId[]) {
+      expect(detectClient(id, sb.ctx)).toBe(false)
+    }
+
+    // codex: .codex dir or codex.exe on Path
+    await mkdir(join(sb.userHome, '.codex'), { recursive: true })
+    expect(detectClient('codex', sb.ctx)).toBe(true)
+
+    // chatgpt: MSIX package under %LOCALAPPDATA%\Packages
+    await mkdir(join(sb.localAppData, 'Packages', 'OpenAI.ChatGPT-Desktop_12345'), { recursive: true })
+    expect(detectClient('chatgpt', sb.ctx)).toBe(true)
+
+    // cursor: Cursor.exe + .cursor dir
+    await write(join(sb.programs, 'cursor', 'Cursor.exe'), '')
+    expect(detectClient('cursor', sb.ctx)).toBe(false)
+    await mkdir(join(sb.userHome, '.cursor'), { recursive: true })
+    expect(detectClient('cursor', sb.ctx)).toBe(true)
+
+    // vscode: Microsoft VS Code\Code.exe + %APPDATA%\Code\User
+    await write(join(sb.programs, 'Microsoft VS Code', 'Code.exe'), '')
+    expect(detectClient('vscode', sb.ctx)).toBe(false)
+    await mkdir(join(sb.appData, 'Code', 'User'), { recursive: true })
+    expect(detectClient('vscode', sb.ctx)).toBe(true)
+
+    // windsurf: Windsurf\Windsurf.exe + .codeium\windsurf
+    await write(join(sb.programs, 'Windsurf', 'Windsurf.exe'), '')
+    expect(detectClient('windsurf', sb.ctx)).toBe(false)
+    await mkdir(join(sb.userHome, '.codeium', 'windsurf'), { recursive: true })
+    expect(detectClient('windsurf', sb.ctx)).toBe(true)
+
+    // gemini: gemini.cmd on case-insensitive Path
+    await write(join(sb.binDir, 'gemini.cmd'), '@echo off\r\n')
+    expect(detectClient('gemini', sb.ctx)).toBe(true)
+
+    // claude-desktop: MSIX package + LocalCache\Roaming\Claude
+    const msixDir = join(sb.localAppData, 'Packages', 'Claude_abc', 'LocalCache', 'Roaming', 'Claude')
+    await mkdir(msixDir, { recursive: true })
+    expect(detectClient('claude-desktop', sb.ctx)).toBe(true)
+
+    // claude-desktop: classic AnthropicClaude\claude.exe + %APPDATA%\Claude
+    const sb2 = await winSandbox()
+    await write(join(sb2.localAppData, 'AnthropicClaude', 'claude.exe'), '')
+    expect(detectClient('claude-desktop', sb2.ctx)).toBe(false)
+    await mkdir(join(sb2.appData, 'Claude'), { recursive: true })
+    expect(detectClient('claude-desktop', sb2.ctx)).toBe(true)
+  })
+
+  test('VS Code and Claude Desktop configs under %APPDATA% connect and binary-scoped disconnect cleanly', async () => {
+    const sb = await winSandbox()
+    for (const [id, key] of [['vscode', 'servers'], ['claude-desktop', 'mcpServers']] as const) {
+      const cfg = configPath(id, sb.ctx)
+      await write(cfg, JSON.stringify({ [key]: { other: { command: 'npx' } } }, null, 2))
+      expect((await connectClient(id, sb.ctx, winTarget)).status).toBe('connected')
+      const after = JSON.parse(await readFile(cfg, 'utf8'))
+      expect(after[key]['ai-task-tracking'].command).toBe(WIN_BIN)
+      expect(after[key]['ai-task-tracking'].env.AITT_HOME).toBe(WIN_DATA)
+      expect(await clientStatus(id, sb.ctx, winTarget)).toBe('connected')
+      // Different case + forward slashes still matches our binary on Windows disconnect.
+      expect((await disconnectClient(id, sb.ctx, ['d:/apps/ai task tracking/bin/aitt.exe'])).status).toBe('disconnected')
+      expect(JSON.parse(await readFile(cfg, 'utf8'))[key]).toEqual({ other: { command: 'npx' } })
+    }
+  })
+
+  test('TOML backslash round-trip: fresh write, literal/basic updates, CRLF, idempotence, and disconnect', async () => {
+    const sb = await winSandbox()
+    const cfg = configPath('codex', sb.ctx)
+    await write(cfg, 'model = "gpt-5"\r\n')
+    expect((await connectClient('codex', sb.ctx, winTarget)).status).toBe('connected')
+    const raw = await readFile(cfg, 'utf8')
+    expect(raw.replace(/\r\n/g, '')).not.toContain('\n')
+    const parsed = Bun.TOML.parse(raw) as any
+    expect(parsed.mcp_servers['ai-task-tracking']).toEqual({ command: WIN_BIN, args: ['mcp'], env: { AITT_HOME: WIN_DATA } })
+    expect((await connectClient('codex', sb.ctx, winTarget)).status).toBe('unchanged')
+
+    // Update from TOML single-quoted literal strings with inline env and user keys intact.
+    const literalToml = [
+      '# mine',
+      '[mcp_servers.ai-task-tracking]',
+      'enabled = true',
+      "command = 'D:\\Old\\AI Task Tracking\\bin\\aitt.exe'",
+      'args = ["mcp"]',
+      "env = { AITT_HOME = 'D:\\Old\\Data', KEEP = 'yes' }",
+      '',
+    ].join('\r\n')
+    await writeFile(cfg, literalToml)
+    expect((await connectClient('codex', sb.ctx, winTarget)).status).toBe('connected')
+    const updated = await readFile(cfg, 'utf8')
+    expect(updated.replace(/\r\n/g, '')).not.toContain('\n')
+    expect((Bun.TOML.parse(updated) as any).mcp_servers['ai-task-tracking']).toEqual({
+      enabled: true, command: WIN_BIN, args: ['mcp'], env: { AITT_HOME: WIN_DATA, KEEP: 'yes' },
+    })
+    expect((await connectClient('codex', sb.ctx, winTarget)).status).toBe('unchanged')
+
+    // Binary-scoped disconnect matches case-insensitively and removes only our table.
+    expect((await disconnectClient('codex', sb.ctx, ['d:\\apps\\ai task tracking\\bin\\aitt.exe'])).status).toBe('disconnected')
+    expect(await readFile(cfg, 'utf8')).toBe('# mine\r\n')
   })
 })

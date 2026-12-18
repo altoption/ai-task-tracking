@@ -8,19 +8,18 @@
  * skill when it is the shipped copy, the ~/.local/bin/aitt link when it points into one of our bundles, the
  * CLAUDE.md line setup adds, the login item, and the app bundle.
  */
-import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { lstat, readdir, readFile, readlink, realpath, rm, rmdir, unlink } from 'node:fs/promises'
+import { lstat, readlink, realpath, rm, unlink } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
 import { DEFAULT_HOME_DIR, aittEnv } from '../shared/env'
-import { atomicWrite } from '../store/atomic'
+import { envGet, IS_WIN } from '../shared/platform'
 import { CLIENT_IDS, CLIENTS, disconnectClient } from './clients'
-import { backupFile, backupName, fileMode } from './files'
 import { OUR_BUNDLE_BINARY, runsBinary } from './ours'
 import {
-  APP_NAME, CLAUDE_MD_LINE, MCP_NAME, mcpEntry, run, SKILL_MARKER, SKILL_TEXT, tilde, which,
+  APP_NAME, MCP_NAME, mcpEntry, removeAgentSkill, removeClaudeMdLine, run, tilde, which,
   type SetupIO,
 } from './setup'
+import { defaultWinAppDir, runUninstallWin } from './uninstallWin'
 
 const LSREGISTER = '/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister'
 /** The app's bundle id, which is also its UserDefaults domain. */
@@ -113,8 +112,6 @@ export async function quitApp(app: string, env: UninstallOptions['env'], io: Set
   return false
 }
 
-const sha256 = (s: string) => createHash('sha256').update(s).digest('hex')
-
 /** The bundle name this product ships as, and the engine binary inside it. */
 const BUNDLES: Record<string, string> = { [APP_NAME]: 'aitt' }
 
@@ -144,6 +141,7 @@ export async function appPathRefusal(app: string, userHome: string, dataHome: st
 }
 
 export async function runUninstall(opts: UninstallOptions, io: SetupIO): Promise<number> {
+  if (IS_WIN) return runUninstallWin(opts, io)
   const { env, userHome } = opts
   const app = opts.app.replace(/\/$/, '')
   const show = (p: string) => tilde(p, userHome)
@@ -230,23 +228,7 @@ export async function runUninstall(opts: UninstallOptions, io: SetupIO): Promise
   // aitt link still pointing at another existing bundle).
   const shared = others.length === 0
   if (!shared) io.log(`• Keeping the agent skill and the CLAUDE.md line: another install stays registered (${[...new Set(others)].map(show).join(', ')}).`)
-  if (shared) await step('Agent skill', async () => {
-    const dir = join(userHome, '.claude', 'skills', 'ai-task-tracking')
-    const st = await lstat(dir).catch(() => null)
-    if (!st) return
-    if (!st.isDirectory()) { io.log(`• ${show(dir)} is not a folder; left alone.`); return }
-    const text = await readFile(join(dir, 'SKILL.md'), 'utf8').catch(() => null)
-    const shipped = (await readFile(join(dir, SKILL_MARKER), 'utf8').catch(() => '')).trim()
-    if (text !== null && text !== SKILL_TEXT && sha256(text) !== shipped) {
-      io.log(`• ${show(join(dir, 'SKILL.md'))} was changed after it was installed; left alone (delete it yourself if you don't need it).`)
-      return
-    }
-    await rm(join(dir, 'SKILL.md'), { force: true })
-    await rm(join(dir, SKILL_MARKER), { force: true })
-    const rest = await readdir(dir)
-    if (rest.length) io.log(`✓ Removed the agent skill; ${show(dir)} still holds your files (${rest.join(', ')})`)
-    else { await rmdir(dir); io.log(`✓ Removed the agent skill (${show(dir)})`) }
-  })
+  if (shared) await step('Agent skill', () => removeAgentSkill(userHome, io))
 
   // The CLAUDE.md line (exactly the one setup adds), edited at a symlink's target.
   if (shared) await step('CLAUDE.md', () => removeClaudeMdLine(userHome, io))
@@ -276,36 +258,23 @@ export async function runUninstall(opts: UninstallOptions, io: SetupIO): Promise
   return ok ? 0 : 1
 }
 
-async function removeClaudeMdLine(userHome: string, io: SetupIO): Promise<void> {
-  const path = join(userHome, '.claude', 'CLAUDE.md')
-  const file = await realpath(path).catch(() => null)
-  if (file === null) return // missing, or a link to a missing file
-  const cur = await readFile(file, 'utf8')
-  const lines = cur.split('\n')
-  const at = lines.indexOf(CLAUDE_MD_LINE)
-  if (at < 0) return
-  // Setup added a blank line before ours; take it out with the line.
-  const from = at > 0 && lines[at - 1] === '' ? at - 1 : at
-  const next = [...lines.slice(0, from), ...lines.slice(at + 1)].join('\n')
-  const mode = (await fileMode(file)) ?? 0o600
-  const bak = backupName(file)
-  await backupFile(file, bak, mode)
-  await atomicWrite(file, next, mode)
-  io.log(`✓ Removed the AI Task Tracking line from ${tilde(path, userHome)} (backup: ${tilde(bak, userHome)})`)
-}
-
 export const UNINSTALL_USAGE = `Usage: aitt uninstall [--yes] [--app <path>]
-Removes AI Task Tracking from this Mac: the app, its login item, and the MCP entries and ~/.local/bin/aitt link that
-run this app; the agent skill and the CLAUDE.md line too, unless another install stays registered. Your data folder
+Removes AI Task Tracking from this computer: the app, its autostart/login entry, and the MCP entries and PATH link/entry
+that run this app; the agent skill and the CLAUDE.md line too, unless another install stays registered. Your data folder
 is kept. Asks first unless --yes.
-  --app <path>   the app bundle to remove (default: the one this aitt is in, else ~/Applications/${APP_NAME}).
-                 Must be named ${APP_NAME} and have its engine inside; never a folder that
-                 holds your home or data folder.`
+  --app <path>   the app bundle or install folder to remove (default: the one this aitt is in, else
+                 ~/Applications/${APP_NAME} on macOS or %LOCALAPPDATA%\\AI Task Tracking on Windows).
+                 Must hold its engine inside; never a folder that holds your home or data folder.`
 
-/** The bundle this binary lives in, if it is one of ours. */
+/** The bundle or Windows install folder this binary lives in, if it is one of ours. */
 async function ownBundle(): Promise<string | undefined> {
   const self = await realpath(process.execPath).catch(() => process.execPath)
-  return OUR_BUNDLE_BINARY.test(self) ? resolve(self, '..', '..', '..') : undefined
+  if (!OUR_BUNDLE_BINARY.test(self)) return undefined
+  if (IS_WIN) {
+    const parent = dirname(self)
+    return basename(parent).toLowerCase() === 'bin' ? dirname(parent) : parent
+  }
+  return resolve(self, '..', '..', '..')
 }
 
 export async function uninstallCommand(args: string[], env: Record<string, string | undefined>, userHome: string, io: (interactive: boolean) => SetupIO): Promise<number> {
@@ -319,7 +288,12 @@ export async function uninstallCommand(args: string[], env: Record<string, strin
       default: console.error(`aitt uninstall: unknown option ${args[i]}\n${UNINSTALL_USAGE}`); return 2
     }
   }
-  const target = app ? resolve(app) : (await ownBundle()) ?? join(env.AITT_APP_DIR || join(userHome, 'Applications'), APP_NAME)
+  const winAppEnv = envGet(env, 'AITT_APP_DIR', 'win32')
+  const target = app
+    ? resolve(app)
+    : (await ownBundle()) ?? (IS_WIN
+      ? (winAppEnv ? resolve(winAppEnv) : defaultWinAppDir(env, userHome))
+      : join(env.AITT_APP_DIR || join(userHome, 'Applications'), APP_NAME))
   const appPath = await realpath(target).catch(() => target)
   const interactive = !yes && !!process.stdin.isTTY && !!process.stdout.isTTY
   return runUninstall({ userHome, app: appPath, yes, env, lsregister }, io(interactive))

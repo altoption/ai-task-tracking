@@ -15,6 +15,7 @@ import { callTool, getProject, hiddenRevOf, inScope, isHiddenProject, NO_PROJECT
 import { ConceptIcon, Icon, ProgressRing } from '../components/icons'
 import { Markdown } from '../components/Markdown'
 import type { MdContext } from '../markdown'
+import { platformShortcuts, uiPlatform } from '../platform'
 import { firstLine, milestoneOrder, milestoneProgress, projectViews, shortTarget, targetLabel } from '../projectPage'
 import { href, replaceRoute } from '../router'
 import { HiddenNotice } from './HiddenNotice'
@@ -76,7 +77,7 @@ function MarkdownBlock({ source, ctx, save, emptyLabel, label }: {
           </div>
         )}
         <div className="row-buttons">
-          <span className="muted small">⌘↩ to save · Esc to cancel</span>
+          <span className="muted small">{platformShortcuts().submit} to save · Esc to cancel</span>
           <button type="button" className="ghost-btn" onClick={close}>Cancel</button>
           <button type="button" className="primary" disabled={busy} onClick={() => void commit()}>{busy ? 'Saving…' : 'Save'}</button>
         </div>
@@ -248,7 +249,7 @@ function HideButton({ slug }: { slug: string }) {
   const [error, setError] = useState('')
   return (
     <>
-      <button type="button" className="ghost-btn project-hide" title="Hide this project from the sidebar, lists, Home and the menu bar; its links still open"
+      <button type="button" className="ghost-btn project-hide" title={`Hide this project from the sidebar, lists, Home and the ${uiPlatform() === 'win' ? 'system tray' : 'menu bar'}; its links still open`}
         onClick={() => { setError(''); setProjectHidden(slug, true).catch((e) => setError(errText(e))) }}>Hide project</button>
       {error && <span className="form-error" role="alert">{error}</span>}
     </>

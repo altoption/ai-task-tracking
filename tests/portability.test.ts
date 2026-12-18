@@ -4,10 +4,15 @@ import { join, relative } from 'node:path'
 
 /** Product code must not depend on one machine or one owner. */
 const ROOT = join(import.meta.dir, '..')
-const SCAN = ['src', 'ui', 'app/Sources', 'app/build.sh', 'scripts', 'skills', 'install.sh', 'uninstall.sh']
-const SKIP_DIRS = new Set(['node_modules', 'dist', '.build'])
+const SCAN = [
+  'src', 'ui', 'app/Sources', 'app/build.sh',
+  'app-win/crates', 'app-win/src-tauri/src', 'app-win/scripts',
+  'scripts', 'skills', 'install.sh', 'uninstall.sh', 'install.ps1', 'uninstall.ps1',
+]
+const SKIP_DIRS = new Set(['node_modules', 'dist', '.build', 'target'])
 const FORBIDDEN: [RegExp, string][] = [
   [/\/Users\/[A-Za-z]/, 'absolute /Users path'],
+  [/[A-Za-z]:\\Users\\[A-Za-z]/, 'absolute Windows Users path'],
   [/\/Volumes\//, 'absolute /Volumes path'],
   [/q-?pac/i, 'employer name'],
   // The product is AI Task Tracking; `Tracker` is only the Swift target's folder name (app/Sources/Tracker).

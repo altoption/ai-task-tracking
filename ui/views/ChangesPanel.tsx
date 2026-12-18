@@ -74,7 +74,7 @@ export function rollupBadge(own: Changes | null, kids: ReadonlyMap<string, Chang
 
 const MESSAGES: Partial<Record<Changes['state'], string>> = {
   'no-branch': 'No agent branch recorded on this issue yet.',
-  'repo-unknown': "This branch's repo hasn't been seen on this Mac yet. It shows after the agent's next write from it.",
+  'repo-unknown': "This branch's repo hasn't been seen on this machine yet. It shows after the agent's next write from it.",
   'branch-gone': 'The branch no longer exists in the repo (merged or deleted).',
   'no-base': 'No base branch found (origin’s default, main or master).',
   same: 'The branch has no commits beyond its base.',
@@ -82,7 +82,7 @@ const MESSAGES: Partial<Record<Changes['state'], string>> = {
 }
 /** The same states in a few words, for a sub-issue's row. */
 const SHORT: Partial<Record<Changes['state'], string>> = {
-  'no-branch': 'no branch yet', 'repo-unknown': 'repo not on this Mac', 'branch-gone': 'branch merged or deleted',
+  'no-branch': 'no branch yet', 'repo-unknown': 'repo not on this machine', 'branch-gone': 'branch merged or deleted',
   'no-base': 'no base branch', same: 'no commits yet', pending: 'fetching…', error: 'couldn’t read', 'unknown-branch': 'no branch yet',
 }
 
@@ -205,7 +205,7 @@ export function ChangesPanel({ data, error, activity, project, onBranch, onClose
     <aside className="changes-panel" aria-label="Changes">
       <header className="changes-head">
         <h2>Changes</h2>
-        {data && <span className="changes-source">{data.source === 'github' ? <a href={data.url} target="_blank" rel="noreferrer">GitHub PR #{data.pr}{data.prState ? ` · ${data.prState.toLowerCase()}` : ''}</a> : data.repo ? <span title={data.repo}>Local · {data.repo.split('/').pop()}</span> : null}</span>}
+        {data && <span className="changes-source">{data.source === 'github' ? <a href={data.url} target="_blank" rel="noreferrer">GitHub PR #{data.pr}{data.prState ? ` · ${data.prState.toLowerCase()}` : ''}</a> : data.repo ? <span title={data.repo}>Local · {data.repo.replace(/[\\/]+$/, '').split(/[\\/]/).pop()}</span> : null}</span>}
         <button type="button" className="ghost-btn changes-close" aria-label="Close changes" onClick={onClose}>×</button>
       </header>
       <div className="changes-scroll" ref={scroller}>
@@ -231,7 +231,7 @@ export function ChangesPanel({ data, error, activity, project, onBranch, onClose
             )}
             {data.state === 'error' && <div className="form-error" role="alert">{data.error ?? 'Could not read the changes.'}</div>}
             {MESSAGES[data.state] && <p className="muted small">{MESSAGES[data.state]}</p>}
-            {data.source === 'github' && data.local === 'repo-unknown' && <p className="muted small">The repo isn't on this Mac, so this is the linked PR's diff.</p>}
+            {data.source === 'github' && data.local === 'repo-unknown' && <p className="muted small">The repo isn't on this machine, so this is the linked PR's diff.</p>}
             {shots.length > 0 && (
               <div className="changes-shots">
                 {shots.map((s) => <button key={s.src} type="button" className="shot" onClick={() => setZoom(s.src)} title={s.alt}><img src={s.src} alt={s.alt} /><span>{s.alt}</span></button>)}

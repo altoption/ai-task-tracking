@@ -1,7 +1,8 @@
 import { statSync } from 'node:fs'
-import { basename, dirname, isAbsolute } from 'node:path'
+import { basename, dirname, isAbsolute, resolve, win32 } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { aittEnv } from '../shared/env'
+import { envGet, IS_WIN, isPathInside, pathEquals } from '../shared/platform'
 
 function git(cwd: string, ...args: string[]): string | undefined {
   try {
@@ -26,7 +27,8 @@ export function resolveWorkspace(cwd: string): { workspace: string; branch?: str
     const top = git(cwd, 'rev-parse', '--show-toplevel')
     // Main worktree = parent of a `.git` common dir; a submodule's common dir is .git/modules/x, so use its toplevel.
     const common = top ? git(cwd, 'rev-parse', '--path-format=absolute', '--git-common-dir') : undefined
-    const repoDir = top ? (common && basename(common) === '.git' ? dirname(common) : top) : undefined
+    const rawRepoDir = top ? (common && basename(common) === '.git' ? dirname(common) : top) : undefined
+    const repoDir = rawRepoDir ? resolve(rawRepoDir) : undefined
     hit = repoDir ? { workspace: basename(repoDir), inGit: true, repoDir } : { workspace: basename(cwd), inGit: false }
     cache.set(cwd, hit)
   }
@@ -41,12 +43,23 @@ export function repoDirOf(cwd: string): string | undefined {
 }
 
 /** System places an MCP client may start us in that are not anyone's project. */
-const NOT_PROJECT = /^\/(Applications|System|Library|usr|bin|sbin|opt)(\/|$)|\.app(\/|$)/
+const NOT_PROJECT_POSIX = /^\/(Applications|System|Library|usr|bin|sbin|opt)(\/|$)|\.app(\/|$)/
+const WIN_PATH = /^[A-Za-z]:([\\/]|$)|^\\\\/
+const WIN_DRIVE_ROOT = /^[A-Za-z]:[\\/]?$/
+const NOT_PROJECT_WIN = /^[A-Za-z]:\\(Windows|Program Files( \(x86\))?|ProgramData)(\\|$)|\\AppData\\Local\\Programs(\\|$)|\\AI Task Tracking(\\|$)/i
 
-/** False for `/`, the home folder or its ancestors, app bundles and system folders: a cwd that says nothing about the work. */
+/** False for roots, the home folder or its ancestors, app bundles and system folders: a cwd that says nothing about the work. */
 export function isProjectDir(cwd: string, userHome: string): boolean {
+  if (WIN_PATH.test(cwd) || WIN_PATH.test(userHome)) {
+    if (WIN_DRIVE_ROOT.test(cwd)) return false
+    const normCwd = win32.resolve(cwd)
+    if (WIN_DRIVE_ROOT.test(normCwd)) return false
+    const normHome = win32.resolve(userHome)
+    if (pathEquals(normCwd, normHome, 'win32') || isPathInside(normHome, normCwd, 'win32')) return false
+    return !NOT_PROJECT_WIN.test(normCwd)
+  }
   if (cwd === '/' || cwd === userHome || userHome.startsWith(`${cwd}/`)) return false
-  return !NOT_PROJECT.test(cwd)
+  return !NOT_PROJECT_POSIX.test(cwd)
 }
 
 /**
@@ -105,7 +118,7 @@ export async function resolveSessionWorkspace(opts: {
 /** A process: its parent, its executable path (`ps -o comm`, spaces intact) and, for script runners, its arguments. */
 export interface ProcInfo { ppid: number; exe: string; args?: string }
 
-const RUNNER = /(^|\/)(node|bun|deno)$/
+const RUNNER = /(^|[\\/])(node|bun|deno)(\.exe)?$/i
 
 function psField(pid: number, field: string): string | undefined {
   try {
@@ -124,22 +137,72 @@ function psInfo(pid: number): ProcInfo | undefined {
   return RUNNER.test(exe) ? { ppid: Number(m[1]), exe, args: psField(pid, 'args=') ?? '' } : { ppid: Number(m[1]), exe }
 }
 
-/** Desktop apps: any process inside the bundle (main app or a helper) counts. */
+/** Parse JSON emitted by winProcWalk (handles PowerShell's array or single-object output). */
+export function parseWinProcJson(raw: string): Map<number, ProcInfo> {
+  const map = new Map<number, ProcInfo>()
+  const text = raw.trim()
+  if (!text) return map
+  let parsed: unknown
+  try { parsed = JSON.parse(text) } catch { return map }
+  const list = Array.isArray(parsed) ? parsed : (parsed && typeof parsed === 'object' ? [parsed] : [])
+  for (const item of list) {
+    if (!item || typeof item !== 'object') continue
+    const r = item as Record<string, unknown>
+    const pid = Number(r.pid)
+    const ppid = Number(r.ppid)
+    if (!Number.isInteger(pid) || pid <= 0 || !Number.isInteger(ppid) || ppid < 0) continue
+    const exe = typeof r.exe === 'string' ? r.exe : ''
+    const args = typeof r.args === 'string' ? r.args : undefined
+    map.set(pid, args ? { ppid, exe, args } : { ppid, exe })
+  }
+  return map
+}
+
+/** Walk up to 20 ancestors from `startPid` in one PowerShell CIM call on Windows. */
+export function winProcWalk(startPid: number): Map<number, ProcInfo> {
+  if (!Number.isInteger(startPid) || startPid <= 1) return new Map()
+  const script = [
+    '$m = @{}; Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,ExecutablePath,CommandLine | ForEach-Object { $m[[int]$_.ProcessId] = $_ }',
+    `$out = [System.Collections.ArrayList]::new(); $seen = @{}; $cur = ${startPid}`,
+    'for ($i = 0; $i -lt 20 -and $cur -gt 1 -and -not $seen[$cur]; $i++) {',
+    '  $p = $m[$cur]; if (-not $p) { break }; $seen[$cur] = $true',
+    '  [void]$out.Add(@{ pid = [int]$p.ProcessId; ppid = [int]$p.ParentProcessId; exe = [string]$p.ExecutablePath; args = [string]$p.CommandLine })',
+    '  $cur = [int]$p.ParentProcessId',
+    '}',
+    'ConvertTo-Json -Compress -InputObject @($out)',
+  ].join('; ')
+  const sysRoot = envGet(process.env, 'SYSTEMROOT', 'win32')
+  const psExe = sysRoot ? win32.join(sysRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe') : 'powershell.exe'
+  try {
+    const r = Bun.spawnSync([psExe, '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script], {
+      timeout: 3000, stdout: 'pipe', stderr: 'ignore',
+    })
+    return r.exitCode === 0 ? parseWinProcJson(r.stdout.toString()) : new Map()
+  } catch {
+    return new Map()
+  }
+}
+
+const OUR_APP = /[\\/]AI Task Tracking(\.app)?([\\/]|$)/i
+
+/** Desktop apps: any process inside the bundle (macOS) or Windows app binary counts. */
 const APP_CLIENTS: [RegExp, string][] = [
-  [/\/Cursor\.app\//, 'cursor'],
-  [/\/(Visual Studio Code( - Insiders)?|VSCodium)\.app\//, 'vscode'],
-  [/\/Windsurf\.app\//, 'windsurf'],
-  [/\/Claude\.app\//, 'claude-desktop'],
+  [/\/Cursor\.app\/|(^|[\\/])Cursor\.exe$/i, 'cursor'],
+  [/\/(Visual Studio Code( - Insiders)?|VSCodium)\.app\/|(^|[\\/])(Code( - Insiders)?|VSCodium)\.exe$/i, 'vscode'],
+  [/\/Windsurf\.app\/|(^|[\\/])Windsurf\.exe$/i, 'windsurf'],
+  [/\/Claude\.app\/|[\\/](AnthropicClaude|Claude|Claude_[^\\/]+)[\\/].*claude\.exe$/i, 'claude-desktop'],
+  [/(^|[\\/])Claude\.exe$/, 'claude-desktop'],
 ]
 /** CLIs: [executable name, script inside a node/bun/deno command line]. */
 const CLI_CLIENTS: [RegExp, RegExp, string][] = [
-  [/(^|\/)claude$/, /@anthropic-ai\/claude-code\/|\/claude(\.js)?(\s|$)/, 'claude-code'],
-  [/(^|\/)codex(-[\w-]+)?$/, /@openai\/codex\/|\/codex(\.js)?(\s|$)/, 'codex'],
-  [/(^|\/)gemini$/, /@google\/gemini-cli\/|\/gemini(\.js)?(\s|$)/, 'gemini'],
+  [/(^|[\\/])claude(\.(exe|cmd))?$/i, /@anthropic-ai[\\/]claude-code[\\/]|[\\/]claude(\.(js|mjs|cjs|cmd))?(["'\s]|$)/i, 'claude-code'],
+  [/(^|[\\/])codex(-[\w-]+)?(\.(exe|cmd))?$/i, /@openai[\\/]codex[\\/]|[\\/]codex(\.(js|mjs|cjs|cmd))?(["'\s]|$)/i, 'codex'],
+  [/(^|[\\/])gemini(\.(exe|cmd))?$/i, /@google[\\/]gemini-cli[\\/]|[\\/]gemini(\.(js|mjs|cjs|cmd))?(["'\s]|$)/i, 'gemini'],
 ]
 
 /** The agent tool a process belongs to, from its executable path (and a runner's arguments), or undefined. */
 export function clientOf(exe: string, args?: string): string | undefined {
+  if (OUR_APP.test(exe)) return undefined
   for (const [re, name] of APP_CLIENTS) if (re.test(exe)) return name
   const runner = RUNNER.test(exe)
   for (const [bin, script, name] of CLI_CLIENTS) if (bin.test(exe) || (runner && args && script.test(args))) return name
@@ -150,9 +213,12 @@ export function clientOf(exe: string, args?: string): string | undefined {
  * Walk up from `ppid` to the nearest known agent tool. Its pid is the session id (rule 3 remembers a session's
  * recent comment); an unknown chain gives neither, and closing moves then need a `comment` argument.
  */
-export function findClient(ppid: number, ps: (pid: number) => ProcInfo | undefined = psInfo): { client?: string; session?: string } {
-  for (let cur = ppid, hops = 0; cur > 1 && hops < 20; hops++) {
-    const info = ps(cur)
+export function findClient(ppid: number, ps?: (pid: number) => ProcInfo | undefined): { client?: string; session?: string } {
+  const lookup = ps ?? (IS_WIN ? (() => { const m = winProcWalk(ppid); return (pid: number) => m.get(pid) })() : psInfo)
+  const seen = new Set<number>()
+  for (let cur = ppid, hops = 0; cur > 1 && hops < 20 && !seen.has(cur); hops++) {
+    seen.add(cur)
+    const info = lookup(cur)
     if (!info) return {}
     const client = clientOf(info.exe, info.args)
     if (client) return { client, session: String(cur) }

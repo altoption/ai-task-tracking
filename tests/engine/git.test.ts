@@ -1,14 +1,15 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { chmod, mkdtemp, rm, unlink, writeFile } from 'node:fs/promises'
+import { chmod, mkdtemp, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Priority } from '../../src/model'
 import { redact, startGit } from '../../src/engine/git'
 import { Store, EXTERNAL } from '../../src/engine/store'
-import { miniCopy } from './helpers'
+import { IS_WIN } from '../../src/shared/platform'
+import { miniCopy, rmTemp } from './helpers'
 
 // Isolate from the user's git config.
-process.env.GIT_CONFIG_GLOBAL = '/dev/null'
+process.env.GIT_CONFIG_GLOBAL = IS_WIN ? 'NUL' : '/dev/null'
 process.env.GIT_CONFIG_NOSYSTEM = '1'
 
 const agent = { actor: 'agent' as const, workspace: 'shop' }
@@ -41,8 +42,8 @@ afterEach(async () => {
   handle?.stop()
   handle = undefined
   await Bun.sleep(50)
-  await rm(root, { recursive: true, force: true })
-  for (const d of extra) await rm(d, { recursive: true, force: true })
+  await rmTemp(root)
+  for (const d of extra) await rmTemp(d)
 })
 
 describe('git auto-commit', () => {
@@ -62,7 +63,7 @@ describe('git auto-commit', () => {
   })
 
   test('message summarises status, comment and creation; external prefix', async () => {
-    const g = startGit(store, { commitDelayMs: 50, pushDelayMs: 100 }); handle = g
+    const g = startGit(store, { commitDelayMs: 5000, pushDelayMs: 5000 }); handle = g
     await g.flush()
     const id = store.all()[0]!.id
     await store.addComment(id, 'hello', agent)
@@ -74,7 +75,7 @@ describe('git auto-commit', () => {
   })
 
   test('caps at 5 changes with +N more', async () => {
-    const g = startGit(store, { commitDelayMs: 50, pushDelayMs: 100 }); handle = g
+    const g = startGit(store, { commitDelayMs: 5000, pushDelayMs: 5000 }); handle = g
     await g.flush()
     const project = store.all()[0]!.project
     for (let n = 0; n < 7; n++) await store.createIssue({ title: `t${n}`, project }, { actor: 'you' })
@@ -120,7 +121,7 @@ describe('git auto-commit', () => {
     const g = startGit(store, { commitDelayMs: 50, pushDelayMs: 100 }); handle = g
     await g.flush()
     const hook = join(root, '.git', 'hooks', 'pre-commit')
-    const marker = join(root, '.git', 'hook-ran')
+    const marker = join(root, '.git', 'hook-ran').replace(/\\/g, '/')
     await writeFile(hook, `#!/bin/sh\nif [ ! -f "${marker}" ]; then touch "${marker}"; echo hook says no >&2; exit 1; fi\n`)
     await chmod(hook, 0o755)
     const before = await count()
@@ -150,7 +151,7 @@ describe('git auto-commit', () => {
     await g.flush()
     // A pre-commit hook that hangs; the commit must fail with a timeout instead of wedging the chain.
     const hook = join(root, '.git', 'hooks', 'pre-commit')
-    await writeFile(hook, '#!/bin/sh\nsleep 5\n')
+    await writeFile(hook, '#!/bin/sh\nsleep 2\n')
     await chmod(hook, 0o755)
     await store.addComment(store.all()[0]!.id, 'x', agent)
     await until(async () => !!g.status().commitError, 4000)

@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Set Up AI Task Tracking</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="wrap">
+    <h1>Welcome to AI Task Tracking</h1>
+    <p id="intro">One-time setup creates your data folder and first project, and can add a private GitHub backup and connect your coding agents. Run this in PowerShell:</p>
+    <div id="cmd" class="cmd-box"></div>
+    <p>AI Task Tracking starts by itself when setup finishes.</p>
+    <div class="actions">
+      <button id="copy" type="button" class="primary">Copy Command</button>
+      <button id="terminal" type="button">Open Terminal</button>
+      <button id="skip" type="button">Start Without Setup</button>
+    </div>
+  </div>
+  <script>
+    const invoke = (cmd, args = {}) => window.__TAURI_INTERNALS__.invoke(cmd, args);
+    const introEl = document.getElementById('intro');
+    const cmdEl = document.getElementById('cmd');
+    const copyBtn = document.getElementById('copy');
+    let command = '';
+    let resetTimer = null;
+
+    function applyState(state) {
+      if (!state) return;
+      command = state.command || '';
+      cmdEl.textContent = command;
+      introEl.textContent = `One-time setup creates your data folder (${state.home || ''}) and first project, and can add a private GitHub backup and connect your coding agents. Run this in PowerShell:`;
+    }
+
+    window.__aittUpdate = applyState;
+
+    async function doCopy() {
+      if (!command) return;
+      try {
+        await navigator.clipboard.writeText(command);
+      } catch (_) {
+        await invoke('dialog_first_run_copy');
+      }
+      copyBtn.textContent = 'Copied';
+      if (resetTimer) clearTimeout(resetTimer);
+      resetTimer = setTimeout(() => { copyBtn.textContent = 'Copy Command'; }, 1500);
+    }
+
+    copyBtn.addEventListener('click', doCopy);
+    document.getElementById('terminal').addEventListener('click', () => invoke('dialog_first_run_open_terminal'));
+    document.getElementById('skip').addEventListener('click', () => invoke('dialog_first_run_skip'));
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); doCopy(); }
+    });
+
+    window.addEventListener('DOMContentLoaded', () => {
+      invoke('dialog_first_run_init').then(applyState).catch(() => {});
+    });
+  </script>
+</body>
+</html>

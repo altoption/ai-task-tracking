@@ -8,6 +8,7 @@ import { Markdown } from '../components/Markdown'
 import { HiddenNotice } from './HiddenNotice'
 import { buildTree, flatten, handBackStatus, nextUp, openBlockers, positionInParent, statusMix, treeProgress, type TreeNode } from '../issuePage'
 import { taskAt, type MdContext } from '../markdown'
+import { platformShortcuts } from '../platform'
 import { href, navigate } from '../router'
 import { IssueActivity } from './IssueActivity'
 import { IssueAttempts } from './IssueAttempts'
@@ -288,7 +289,7 @@ function Description({ issueId, source, ctx, save, apply, reload }: {
           </div>
         )}
         <div className="row-buttons">
-          <span className="muted small">⌘↩ to save · Esc to cancel</span>
+          <span className="muted small">{platformShortcuts().submit} to save · Esc to cancel</span>
           <button type="button" className="ghost-btn" onClick={() => { setDraft(null); setError('') }}>Cancel</button>
           <button type="button" className="primary" disabled={busy} onClick={() => void commit(draft)}>{busy ? 'Saving…' : 'Save'}</button>
         </div>

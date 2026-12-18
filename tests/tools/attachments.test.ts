@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ATTACH_MAX_BYTES, readUploads, storeAttachments } from '../../src/tools/attachments'
@@ -7,11 +7,13 @@ import { attachmentRoots } from '../../src/mcp/workspace'
 import { Store } from '../../src/engine/store'
 import { startServer, type RunningServer } from '../../src/server/http'
 import { miniCopy } from '../engine/helpers'
+import { trySymlink } from '../macos'
 
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3])
 let scratch: string
 let project: string
 let outside: string
+let hasLink = false
 
 beforeAll(async () => {
   scratch = await mkdtemp(join(tmpdir(), 'aitt-attach-'))
@@ -23,7 +25,7 @@ beforeAll(async () => {
   await writeFile(join(project, 'shots', 'before.png'), PNG)
   await writeFile(join(project, 'notes.svg'), '<svg onload="alert(1)"/>')
   await writeFile(join(outside, 'secret.png'), PNG)
-  await symlink(join(outside, 'secret.png'), join(project, 'shots', 'link.png'))
+  hasLink = await trySymlink(join(outside, 'secret.png'), join(project, 'shots', 'link.png'), 'file')
   await writeFile(join(project, 'big.png'), Buffer.alloc(ATTACH_MAX_BYTES + 1))
 })
 afterAll(async () => { await rm(scratch, { recursive: true, force: true }) })
@@ -34,13 +36,12 @@ describe('readUploads (proxy side)', () => {
     expect(u).toEqual({ path: 'shots/before.png', data: PNG.toString('base64') })
   })
   test('refuses other types, files outside (also through a symlink), missing and oversized files', async () => {
-    const got = await readUploads([
-      { path: 'notes.svg' }, { path: join(outside, 'secret.png') }, { path: 'shots/link.png' },
-    ], project, [project])
-    expect(got.map((u) => u.data)).toEqual([undefined, undefined, undefined])
+    const reqs = [{ path: 'notes.svg' }, { path: join(outside, 'secret.png') }, ...(hasLink ? [{ path: 'shots/link.png' }] : [])]
+    const got = await readUploads(reqs, project, [project])
+    expect(got.map((u) => u.data)).toEqual(reqs.map(() => undefined))
     expect(got[0]!.error).toContain('only png')
     expect(got[1]!.error).toContain('inside the project folder')
-    expect(got[2]!.error).toContain('inside the project folder')
+    if (hasLink) expect(got[2]!.error).toContain('inside the project folder')
     const [missing, big] = await readUploads([{ path: 'nope.png' }, { path: 'big.png' }], project, [project])
     expect(missing!.error).toContain('not found')
     expect(big!.error).toContain('larger than 5 MB')

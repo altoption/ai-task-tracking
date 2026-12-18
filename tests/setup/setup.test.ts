@@ -3,9 +3,12 @@ import { chmod, lstat, mkdir, stat, mkdtemp, readFile, readdir, readlink, rm, sy
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { readConfig, readProject } from '../../src/store/metaFiles'
+import { isOurMcp, OUR_BUNDLE_BINARY, runsBinary } from '../../src/setup/ours'
 import {
-  feedKeys, isOurMcp, parseMcpGet, parseSetupArgs, runSetup, SETUP_LOCK, SetupInterrupted, shellQuote, type SetupIO,
+  addWinPathEntry, CLAUDE_MD_LINE, cmdShimContent, expand, feedKeys, parseCmdShimTarget, parseMcpGet, parseSetupArgs,
+  removeClaudeMdLine, removeWinPathEntry, runSetup, SETUP_LOCK, SetupInterrupted, shellQuote, tilde, type SetupIO,
 } from '../../src/setup/setup'
+import { posixDescribe, posixTest } from '../macos'
 
 /**
  * Setup runs against a temp HOME with stub `gh` and `claude` first on PATH; PATH has no other
@@ -76,7 +79,7 @@ async function sandbox(opts: { claude?: boolean; appDir?: string } = {}) {
   return { base, home, data: join(home, 'AITaskTracking'), binary, mcp, setup, calls }
 }
 
-describe('aitt setup --yes (non-interactive)', () => {
+posixDescribe('aitt setup --yes (non-interactive)', () => {
   test('fresh folder: skeleton, first project with a derived key, PATH link, MCP, skill; no backup, no CLAUDE.md', async () => {
     const sb = await sandbox()
     const r = await sb.setup(['--yes', '--project', 'Platform Team', '--binary', sb.binary])
@@ -248,7 +251,7 @@ describe('aitt setup --yes (non-interactive)', () => {
 })
 
 describe('setup: Claude Code MCP registration (ai-task-tracking)', () => {
-  test('if the add fails nothing else changes and the exact command is printed', async () => {
+  posixTest('if the add fails nothing else changes and the exact command is printed', async () => {
     const sb = await sandbox()
     const r = await sb.setup(['--yes', '--binary', sb.binary, '--no-link', '--no-skill'], { CLAUDE_ADD_FAIL: '1' })
     expect(r.code).toBe(0)
@@ -256,20 +259,20 @@ describe('setup: Claude Code MCP registration (ai-task-tracking)', () => {
     expect(r.out).toContain(`claude mcp add -s user ai-task-tracking -e 'AITT_HOME=${sb.data}' -- '${sb.binary}' mcp`)
   })
 
-  test('already registered with the same binary and folder: no re-add', async () => {
+  posixTest('already registered with the same binary and folder: no re-add', async () => {
     const sb = await sandbox()
     await writeFile(join(sb.mcp, 'ai-task-tracking'), mcpGet('ai-task-tracking', sb.binary, 'mcp', [`AITT_HOME=${sb.data}`]))
     expect((await sb.setup(['--yes', '--binary', sb.binary, '--no-link', '--no-skill'])).code).toBe(0)
     expect((await sb.calls()).filter((c) => c.includes(' add '))).toEqual([])
   })
 
-  test('re-running setup after registering does not add again', async () => {
+  posixTest('re-running setup after registering does not add again', async () => {
     const sb = await sandbox()
     for (let i = 0; i < 2; i++) expect((await sb.setup(['--yes', '--binary', sb.binary, '--no-link', '--no-skill'])).code).toBe(0)
     expect((await sb.calls()).filter((c) => c.includes(' add '))).toHaveLength(1)
   })
 
-  test("an ai-task-tracking entry that isn't this app is left alone", async () => {
+  posixTest("an ai-task-tracking entry that isn't this app is left alone", async () => {
     const sb = await sandbox()
     const foreign = mcpGet('ai-task-tracking', 'node', 'something.js')
     await writeFile(join(sb.mcp, 'ai-task-tracking'), foreign)
@@ -285,7 +288,7 @@ describe('setup: Claude Code MCP registration (ai-task-tracking)', () => {
     expect(isOurMcp(parseMcpGet(mcpGet('x', '/opt/aittool', 'mcp')))).toBe(false)
   })
 
-  test('default data folder: AITT_HOME, else ~/AITaskTracking', async () => {
+  posixTest('default data folder: AITT_HOME, else ~/AITaskTracking', async () => {
     const sb = await sandbox()
     const a = join(sb.base, 'from-aitt')
     expect((await sb.setup(['--yes', '--no-mcp', '--no-link', '--no-skill'], { AITT_HOME: a })).code).toBe(0)
@@ -316,7 +319,7 @@ describe('setup: interactive backup owner and prompts', () => {
     },
   })
 
-  test("when gh can't tell the user, setup asks for the owner and re-asks for a valid owner/name", async () => {
+  posixTest("when gh can't tell the user, setup asks for the owner and re-asks for a valid owner/name", async () => {
     const sb = await sandbox()
     const lines: string[] = []
     const code = await runSetup({
@@ -331,14 +334,17 @@ describe('setup: interactive backup owner and prompts', () => {
   })
 
   test('Ctrl-C at a prompt runs the cleanup (no setup lock is left behind)', async () => {
-    const sb = await sandbox()
+    const base = await tmp('aitt-ctrlc-')
+    const home = join(base, 'home')
+    await mkdir(home, { recursive: true })
+    const data = join(home, 'AITaskTracking')
     const io: SetupIO = {
       interactive: true, log: () => {},
       ask: async (q, def) => { if (/First project/.test(q)) throw new SetupInterrupted(); return def },
     }
-    await expect(runSetup({ userHome: sb.home, env: { PATH: '/usr/bin:/bin' } }, io)).rejects.toBeInstanceOf(SetupInterrupted)
-    expect(await exists(join(sb.data, 'config.yml'))).toBe(true)
-    expect(await exists(join(sb.data, SETUP_LOCK))).toBe(false)
+    await expect(runSetup({ userHome: home, env: { PATH: '' } }, io)).rejects.toBeInstanceOf(SetupInterrupted)
+    expect(await exists(join(data, 'config.yml'))).toBe(true)
+    expect(await exists(join(data, SETUP_LOCK))).toBe(false)
   })
 
   test('feedKeys: Enter, Ctrl-C, backspace; other control characters ignored', () => {
@@ -349,7 +355,8 @@ describe('setup: interactive backup owner and prompts', () => {
   })
 
   test('shellQuote', () => {
-    expect(shellQuote("/a b/it's")).toBe(`'/a b/it'\\''s'`)
+    expect(shellQuote("/a b/it's", 'darwin')).toBe(`'/a b/it'\\''s'`)
+    expect(shellQuote("D:\\a b\\it's $1", 'win32')).toBe(`'D:\\a b\\it''s $1'`)
   })
 })
 
@@ -367,7 +374,7 @@ describe('parseSetupArgs', () => {
 })
 
 describe('setup: other agent tools (fake HOME; stub CLIs on PATH)', () => {
-  test('--connect codex,cursor writes both configs in HOME; a second run reports them connected and writes nothing', async () => {
+  posixTest('--connect codex,cursor writes both configs in HOME; a second run reports them connected and writes nothing', async () => {
     const sb = await sandbox()
     const r = await sb.setup(['--yes', '--no-mcp', '--no-skill', '--connect', 'codex,cursor', '--binary', sb.binary])
     expect(r.code).toBe(0)
@@ -384,7 +391,7 @@ describe('setup: other agent tools (fake HOME; stub CLIs on PATH)', () => {
     expect((await readdir(join(sb.home, '.codex'))).filter((f) => f.includes('.bak-aitt-'))).toEqual([])
   })
 
-  test('--yes connects every detected tool (here: a codex CLI on PATH) and nothing else', async () => {
+  posixTest('--yes connects every detected tool (here: a codex CLI on PATH) and nothing else', async () => {
     const sb = await sandbox()
     await writeFile(join(sb.base, 'stubs', 'codex'), '#!/bin/sh\n')
     await chmod(join(sb.base, 'stubs', 'codex'), 0o755)
@@ -395,14 +402,14 @@ describe('setup: other agent tools (fake HOME; stub CLIs on PATH)', () => {
     expect(await exists(join(sb.home, '.gemini'))).toBe(false)
   })
 
-  test('nothing detected and no --connect: no client config is touched, no section printed', async () => {
+  posixTest('nothing detected and no --connect: no client config is touched, no section printed', async () => {
     const sb = await sandbox()
     const r = await sb.setup(['--yes', '--no-mcp', '--no-skill', '--binary', sb.binary])
     expect(r.out).not.toContain('Other agent tools')
     expect(await exists(join(sb.home, '.codex'))).toBe(false)
   })
 
-  test('one client failing is reported; the others, the skill and CLAUDE.md still run; exit 1 at the end', async () => {
+  posixTest('one client failing is reported; the others, the skill and CLAUDE.md still run; exit 1 at the end', async () => {
     const sb = await sandbox()
     await mkdir(join(sb.home, '.cursor', 'mcp.json'), { recursive: true }) // a folder where the file should be
     const r = await sb.setup(['--yes', '--no-mcp', '--claude-md', '--connect', 'cursor,codex', '--binary', sb.binary])
@@ -414,7 +421,7 @@ describe('setup: other agent tools (fake HOME; stub CLIs on PATH)', () => {
     expect(r.out).toContain('Some agent tools could not be connected')
   })
 
-  test('ChatGPT desktop (detected by its Application Support folder) shares the Codex file: written once, one line says so', async () => {
+  posixTest('ChatGPT desktop (detected by its Application Support folder) shares the Codex file: written once, one line says so', async () => {
     const sb = await sandbox()
     await mkdir(join(sb.home, 'Library', 'Application Support', 'com.openai.chat'), { recursive: true })
     await mkdir(join(sb.home, '.codex'), { recursive: true })
@@ -431,7 +438,7 @@ describe('setup: other agent tools (fake HOME; stub CLIs on PATH)', () => {
     expect(yes.out).toContain('ChatGPT desktop: already connected')
   })
 
-  test('with $CODEX_HOME set elsewhere, --connect codex,chatgpt writes both files, each once', async () => {
+  posixTest('with $CODEX_HOME set elsewhere, --connect codex,chatgpt writes both files, each once', async () => {
     const sb = await sandbox()
     const codexHome = join(sb.base, 'codex-home')
     const r = await sb.setup(['--yes', '--no-mcp', '--no-skill', '--connect', 'codex,chatgpt', '--binary', sb.binary], { CODEX_HOME: codexHome })
@@ -451,7 +458,7 @@ describe('setup: other agent tools (fake HOME; stub CLIs on PATH)', () => {
   })
 })
 
-describe('setup keeps file permissions (CLAUDE.md and the skill)', () => {
+posixDescribe('setup keeps file permissions (CLAUDE.md and the skill)', () => {
   const mode = async (p: string) => (await stat(p)).mode & 0o777
   test('a 0600 CLAUDE.md stays 0600 after the line is added; its backup is 0600', async () => {
     const sb = await sandbox()
@@ -505,5 +512,172 @@ describe('setup keeps file permissions (CLAUDE.md and the skill)', () => {
     expect(await mode(join(dir, 'SKILL.md'))).toBe(0o600)
     const baks = (await readdir(dir)).filter((f) => f.startsWith('SKILL.md.bak-aitt-'))
     expect(await mode(join(dir, baks[0]!))).toBe(0o600)
+  })
+})
+
+describe('Windows setup helpers (cross-platform unit tests)', () => {
+  test('ours.ts: isOurMcp, OUR_BUNDLE_BINARY, and runsBinary handle Windows and POSIX paths', () => {
+    expect(isOurMcp({ scope: 'user', command: 'D:\\Apps\\AI Task Tracking\\bin\\aitt.exe', args: 'mcp', env: [] })).toBe(true)
+    expect(isOurMcp({ scope: 'user', command: 'D:/Apps/AI Task Tracking/bin/AITT.EXE', args: 'mcp', env: [] })).toBe(true)
+    expect(isOurMcp({ scope: 'user', command: 'D:\\Apps\\other\\aittool.exe', args: 'mcp', env: [] })).toBe(false)
+    expect(isOurMcp({ scope: 'user', command: 'D:\\Apps\\aitt.exe.bak', args: 'mcp', env: [] })).toBe(false)
+
+    expect(OUR_BUNDLE_BINARY.test('/Applications/AI Task Tracking.app/Contents/Resources/aitt')).toBe(true)
+    expect(OUR_BUNDLE_BINARY.test('D:\\Apps\\AI Task Tracking\\bin\\aitt.exe')).toBe(true)
+    expect(OUR_BUNDLE_BINARY.test('D:\\Apps\\AI Task Tracking\\aitt.exe')).toBe(true)
+    expect(OUR_BUNDLE_BINARY.test('d:/apps/ai task tracking/bin/AITT.EXE')).toBe(true)
+    expect(OUR_BUNDLE_BINARY.test('D:\\Apps\\Other\\bin\\aitt.exe')).toBe(false)
+    expect(OUR_BUNDLE_BINARY.test('/usr/local/bin/aitt')).toBe(false)
+
+    const winBin = 'D:\\Apps\\AI Task Tracking\\bin\\aitt.exe'
+    expect(runsBinary(winBin, [winBin], 'win32')).toBe(true)
+    expect(runsBinary('d:/apps/ai task tracking/bin/AITT.EXE', [winBin], 'win32')).toBe(true)
+    expect(runsBinary('aitt.exe', [winBin], 'win32')).toBe(false)
+    expect(runsBinary('.\\aitt.exe', [winBin], 'win32')).toBe(false)
+    expect(runsBinary('D:aitt.exe', [winBin], 'win32')).toBe(false)
+    expect(runsBinary('/Applications/AI Task Tracking.app/Contents/Resources/aitt', ['/Applications/AI Task Tracking.app/Contents/Resources/aitt'], 'darwin')).toBe(true)
+    expect(runsBinary('aitt', ['/usr/local/bin/aitt'], 'darwin')).toBe(false)
+  })
+
+  test('tilde and expand handle Windows backslashes and case-insensitive home', () => {
+    expect(tilde('D:\\Home\\Dev\\AITaskTracking', 'D:\\Home\\Dev', 'win32')).toBe('~\\AITaskTracking')
+    expect(tilde('d:\\home\\dev\\AITaskTracking', 'D:\\Home\\Dev\\', 'win32')).toBe('~\\AITaskTracking')
+    expect(tilde('d:/HOME/dev/sub', 'D:\\Home\\Dev', 'win32')).toBe('~/sub')
+    expect(tilde('D:\\Home\\Dev', 'd:\\home\\dev', 'win32')).toBe('~')
+    expect(tilde('D:\\Home\\Dev2\\AITaskTracking', 'D:\\Home\\Dev', 'win32')).toBe('D:\\Home\\Dev2\\AITaskTracking')
+    expect(tilde('/home/u/data', '/home/u', 'darwin')).toBe('~/data')
+    expect(tilde('/home/u2/data', '/home/u', 'darwin')).toBe('/home/u2/data')
+
+    expect(expand('~', 'D:\\Home\\Dev', 'win32')).toBe('D:\\Home\\Dev')
+    expect(expand('~\\AITaskTracking', 'D:\\Home\\Dev', 'win32')).toBe('D:\\Home\\Dev\\AITaskTracking')
+    expect(expand('~/AITaskTracking', 'D:\\Home\\Dev', 'win32')).toBe('D:\\Home\\Dev\\AITaskTracking')
+    expect(expand('~/AITaskTracking', '/home/u', 'darwin')).toBe('/home/u/AITaskTracking')
+  })
+
+  test('addWinPathEntry and removeWinPathEntry normalize case, quotes, slashes, and trailing backslashes', () => {
+    const bin = 'D:\\Apps\\AI Task Tracking\\bin'
+    expect(addWinPathEntry('', bin)).toEqual({ next: bin, changed: true })
+    expect(addWinPathEntry('D:\\Tools;D:\\Bin', bin)).toEqual({ next: `D:\\Tools;D:\\Bin;${bin}`, changed: true })
+    expect(addWinPathEntry(`D:\\Tools;"${bin}\\";D:\\Bin`, bin)).toEqual({
+      next: `D:\\Tools;"${bin}\\";D:\\Bin`,
+      changed: false,
+    })
+    expect(addWinPathEntry('d:/apps/ai task tracking/bin/', bin)).toEqual({
+      next: 'd:/apps/ai task tracking/bin/',
+      changed: false,
+    })
+
+    expect(removeWinPathEntry(`D:\\Tools;"${bin}\\";D:\\Bin`, bin)).toEqual({ next: 'D:\\Tools;D:\\Bin', changed: true })
+    expect(removeWinPathEntry('d:/apps/ai task tracking/bin', bin)).toEqual({ next: '', changed: true })
+    expect(removeWinPathEntry('D:\\Tools;D:\\Bin', bin)).toEqual({ next: 'D:\\Tools;D:\\Bin', changed: false })
+  })
+
+  test('cmdShimContent and parseCmdShimTarget round-trip paths with spaces and percent signs', () => {
+    const bin = 'D:\\Dev 100%\\dist\\aitt.exe'
+    const text = cmdShimContent(bin)
+    expect(text).toBe('@"D:\\Dev 100%%\\dist\\aitt.exe" %*\r\n')
+    expect(parseCmdShimTarget(text)).toBe(bin)
+    expect(parseCmdShimTarget('@echo off\r\necho custom\r\n')).toBeNull()
+  })
+
+  test('parseMcpGet handles CRLF output on Windows', () => {
+    const crlf = mcpGet('ai-task-tracking', 'D:\\Apps\\AI Task Tracking\\bin\\aitt.exe', 'mcp', ['AITT_HOME=D:\\Data']).replaceAll('\n', '\r\n')
+    const parsed = parseMcpGet(crlf)
+    expect(parsed).toEqual({
+      scope: 'user',
+      command: 'D:\\Apps\\AI Task Tracking\\bin\\aitt.exe',
+      args: 'mcp',
+      env: ['AITT_HOME=D:\\Data'],
+    })
+    expect(isOurMcp(parsed)).toBe(true)
+  })
+
+  test('runSetup on Windows: ignores desktop.ini/Thumbs.db, updates User PATH for bundle, writes .cmd shim for loose binary, and prints winget gh hint', async () => {
+    const base = await tmp('aitt-win-setup-')
+    const userHome = join(base, 'home')
+    const dataDir = join(userHome, 'AITaskTracking')
+    await mkdir(dataDir, { recursive: true })
+    await writeFile(join(dataDir, 'desktop.ini'), '[.ShellClassInfo]\r\n')
+    await writeFile(join(dataDir, 'Thumbs.db'), '')
+
+    // Bundle binary: adds <installDir>\bin to User PATH via userPathIO (no symlinks).
+    const bundleBin = join(base, 'AppData', 'Local', 'AI Task Tracking', 'bin', 'aitt.exe')
+    await mkdir(join(bundleBin, '..'), { recursive: true })
+    await writeFile(bundleBin, '')
+    let userPath = 'D:\\Tools'
+    const lines: string[] = []
+    const io: SetupIO = { interactive: false, ask: async (_q, d) => d, log: (l) => lines.push(l) }
+    const rc = await runSetup({
+      userHome,
+      binary: bundleBin,
+      mcp: false,
+      skill: false,
+      connect: false,
+      claudeMd: false,
+      backup: 'octo/data',
+      env: { Path: '' },
+      platform: 'win32',
+      userPathIO: {
+        get: async () => userPath,
+        set: async (next) => { userPath = next; return true },
+      },
+    }, io)
+    // Missing gh causes --backup to fail with winget hint.
+    expect(rc).toBe(1)
+    expect(lines.join('\n')).toContain('winget install GitHub.cli && gh auth login')
+    expect(await exists(join(dataDir, 'config.yml'))).toBe(true)
+
+    // Without --backup: succeeds, adds bundle bin dir to User PATH, idempotent on second run.
+    const lines2: string[] = []
+    const rc2 = await runSetup({
+      userHome,
+      binary: bundleBin,
+      mcp: false,
+      skill: false,
+      connect: false,
+      claudeMd: false,
+      backup: false,
+      env: { Path: '' },
+      platform: 'win32',
+      userPathIO: {
+        get: async () => userPath,
+        set: async (next) => { userPath = next; return true },
+      },
+    }, { interactive: false, ask: async (_q, d) => d, log: (l) => lines2.push(l) })
+    expect(rc2).toBe(0)
+    expect(userPath).toBe(`D:\\Tools;${join(base, 'AppData', 'Local', 'AI Task Tracking', 'bin')}`)
+    expect(lines2.join('\n')).toContain('Start Menu or system tray')
+
+    // Loose dev binary: writes .local/bin/aitt.cmd shim instead of creating a symlink.
+    const devBin = join(base, 'dev', 'aitt.exe')
+    await mkdir(join(devBin, '..'), { recursive: true })
+    await writeFile(devBin, '')
+    const lines3: string[] = []
+    const rc3 = await runSetup({
+      userHome,
+      binary: devBin,
+      mcp: false,
+      skill: false,
+      connect: false,
+      claudeMd: false,
+      backup: false,
+      env: { Path: '' },
+      platform: 'win32',
+    }, { interactive: false, ask: async (_q, d) => d, log: (l) => lines3.push(l) })
+    expect(rc3).toBe(0)
+    const shimPath = join(userHome, '.local', 'bin', 'aitt.cmd')
+    expect(parseCmdShimTarget(await readFile(shimPath, 'utf8'))).toBe(devBin)
+    expect(lines3.join('\n')).toContain('SetEnvironmentVariable')
+  })
+
+  test('removeClaudeMdLine handles mixed CRLF and LF line endings', async () => {
+    const base = await tmp('aitt-mixed-eol-')
+    const md = join(base, '.claude', 'CLAUDE.md')
+    await mkdir(join(md, '..'), { recursive: true })
+    await writeFile(md, `# Mine\r\n- rule one\n\n${CLAUDE_MD_LINE}\n`)
+    const logs: string[] = []
+    await removeClaudeMdLine(base, { interactive: false, ask: async (_q, d) => d, log: (l) => logs.push(l) }, 'win32')
+    expect(await readFile(md, 'utf8')).toBe('# Mine\r\n- rule one\r\n')
+    expect(logs.join('\n')).toContain('Removed the AI Task Tracking line')
   })
 })

@@ -1,6 +1,6 @@
 ---
 title: Backup
-description: Automatic git commits, pushing to a private GitHub repo, and restoring on another Mac.
+description: Automatic git commits, pushing to a private GitHub repo, and restoring on another computer.
 sidebar:
   order: 3
 ---
@@ -16,7 +16,7 @@ With a backup repo (setup step 4, or `aitt setup --backup <owner/name>`), it als
 The menu shows the backup status: backed up, changes waiting, or a problem. If a backup fails, see
 [Troubleshooting](/docs/maintain/troubleshooting/).
 
-## Restore on another Mac
+## Restore on another computer
 
 Clone the backup repo, then install with the clone as the data folder:
 
@@ -24,4 +24,5 @@ Clone the backup repo, then install with the clone as the data folder:
 git clone <backup repo> ~/AITaskTracking
 ```
 
-Then run the [installer](/docs/start/install/) with `AITT_HOME=~/AITaskTracking`.
+Then run the [installer](/docs/start/install/) with `AITT_HOME=~/AITaskTracking` (macOS) or
+`-Home "$env:USERPROFILE\AITaskTracking"` (Windows).

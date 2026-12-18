@@ -11,7 +11,7 @@
     "serve": "bun src/cli.ts serve",
     "test": "bun test",
     "typecheck": "tsc --noEmit",
-    "build:ui": "rm -rf ui/dist && bun build ui/index.html --outdir ui/dist --minify --define 'process.env.NODE_ENV=\"production\"'",
+    "build:ui": "bun scripts/build-ui.ts",
     "dev:ui": "bun build ui/index.html --outdir ui/dist --watch",
     "build:bin": "bun scripts/build-bin.ts",
     "build": "bun run build:ui && bun scripts/build-bin.ts --with-docs",

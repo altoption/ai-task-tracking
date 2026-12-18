@@ -4,10 +4,12 @@ Build and test details for engineers working on AI Task Tracking. The workflow (
 [CONTRIBUTING.md](../../CONTRIBUTING.md).
 
 ## Prerequisites
-- macOS 13+, Xcode Command Line Tools (Swift 5.9+), Bun 1.4.4 (the version CI pins), `shellcheck`
-  (`brew install shellcheck`), `gh` for anything touching releases.
-- `bun install`, then optionally `scripts/dev-setup.sh` to install the pre-push hook (runs `bun run check`;
-  `scripts/dev-setup.sh --remove` takes it out).
+- **macOS:** macOS 13+, Xcode Command Line Tools (Swift 5.9+), Bun 1.4.4 (the version CI pins), `shellcheck`
+  (`brew install shellcheck`), `gh` for releases.
+- **Windows:** Windows 10/11 (`x64`), Bun 1.4.4, Rust stable (`x86_64-pc-windows-msvc`), Visual Studio Build Tools
+  (C++ workload), and `tauri-cli` v2 (`cargo install tauri-cli --version ^2`).
+- `bun install`, then optionally `scripts/dev-setup.sh` on macOS/Linux to install the pre-push hook (runs
+  `bun run check`; `scripts/dev-setup.sh --remove` takes it out).
 
 ## Repo layout
 | Path | What |
@@ -20,21 +22,30 @@ Build and test details for engineers working on AI Task Tracking. The workflow (
 | `src/store/` | file formats: issue files, `config.yml`, `labels.yml`, the default `AGENTS.md`, atomic writes |
 | `src/setup/` | `aitt setup`, other agent tools (`clients.ts`), uninstall |
 | `ui/` | the web UI (React), built to `ui/dist` and embedded in the compiled binary |
-| `app/` | the menu-bar app (Swift package): `Sources/Tracker` (AppKit), `Sources/TrackerCore` (pure, tested), `build.sh` |
+| `app/` | the macOS menu-bar app (Swift package): `Sources/Tracker` (AppKit), `Sources/TrackerCore` (pure, tested), `build.sh` |
+| `app-win/` | the Windows tray app (Cargo workspace, Tauri v2 + WebView2): `crates/aitt-core` (pure Rust, tested on any OS), `src-tauri` (Windows shell), `dialogs/`, `scripts/build-win.ps1`, `scripts/make-icons.ts` |
 | `skills/ai-task-tracking/` | the agent skill; its workflow section is the guidance for every agent tool |
-| `install.sh`, `uninstall.sh` | the user installer and uninstaller (repo root, fetched with `curl` from raw.githubusercontent.com) |
-| `scripts/` | `lib.sh` (shared build/install functions), `install.sh` (developer installer), `release.sh`, `agent-eval.sh`, `dev-setup.sh` |
-| `tests/` | `bun test` suites, mirroring `src/` |
+| `install.sh`, `uninstall.sh` | macOS user installer and uninstaller (repo root, fetched with `curl`) |
+| `install.ps1`, `uninstall.ps1` | Windows user installer and uninstaller (repo root, fetched with `irm`) |
+| `scripts/` | `lib.sh` (shared macOS build/install functions), `install.sh` (macOS developer installer), `release.sh`, `build-bin.ts`, `build-ui.ts`, `gen-docs-reference.ts`, `agent-eval.sh`, `dev-setup.sh` |
+| `.github/workflows/` | `ci.yml` (`check`, `check-app`, `check-win`, `check-app-win`) and `release-windows.yml` |
+| `tests/` | `bun test` suites, mirroring `src/` and `ui/` |
 
 ## Gates
 - `bun run check`: typecheck, UI build, `bun test`, `bash -n` + `shellcheck` on every shell script. CI runs it with
-  `SKIP_PERF=1`: the 10k-issue perf test's time budgets only hold on a real Mac, so it runs locally only.
-- `bun run check:app`: Swift release build + `swift test` in `app/`. CI runs it.
-- CI (`.github/workflows/ci.yml`): `check` runs `bun run check` on `ubuntu-latest`; tests that drive macOS itself
-  skip there (`macTest` in `tests/macos.ts`), so run `bun run check` on your Mac too. The Swift build
-  (`check-app-swift`, `bun run check:app`) runs on `macos-15` only on pushes to `main` and on PRs that change `app/**`
-  or `.github/workflows/ci.yml`. The required `check-app` job is a Linux gate on its result: it passes when the
-  Swift build passed or was skipped, and fails when it failed or was cancelled.
+  `SKIP_PERF=1`: the 10k-issue perf test's time budgets hold on a real Mac only, so it runs locally.
+- `bun run check:app`: Swift release build + `swift test` in `app/`.
+- `cd app-win && cargo test --workspace`: pure `aitt-core` unit tests (runs on macOS, Linux, and Windows).
+- CI (`.github/workflows/ci.yml`):
+  - `check` runs `bun run check` on `ubuntu-latest` (`macTest` skips there; run `bun run check` on a Mac too).
+  - `check-app-swift` (`bun run check:app`) runs on `macos-15` on pushes to `main` and PRs changing `app/**` or
+    `.github/workflows/ci.yml`. `check-app` is the Linux gate on its result (passes when `check-app-swift` passed or
+    skipped; fails when it failed or was cancelled).
+  - `check-win` runs on `windows-latest`: `bun run typecheck`, `bun run build:ui`, `SKIP_PERF=1 bun test`
+    (`posixDescribe`/`posixTest` skip POSIX shell-script tests), `bun run build:bin`, and `.\dist\aitt.exe --version`.
+  - `check-app-win-rust` runs on `windows-latest` on pushes to `main` and PRs changing `app-win/**` or
+    `.github/workflows/ci.yml`: `cargo test --workspace` and `cargo build --release` in `app-win/`. `check-app-win` is
+    the Linux gate mirroring `check-app`.
 - One test file: `bun test tests/engine/store.test.ts`.
 
 ## Your real data is off limits
@@ -55,13 +66,19 @@ including your real one, match too.
 - **MCP proxy:** `AITT_HOME=… AITT_PORT=7499 bun src/cli.ts mcp` speaks stdio MCP to that engine. To try it from
   an agent, point a scratch MCP config at it; `scripts/agent-eval.sh` shows how without touching your real config.
 - **Guidance text:** `bun src/cli.ts guidance` prints what setup writes into other tools' instruction files.
-- **Compiled binary:** `bun run build` → `dist/aitt` (UI embedded).
-- **App:** `bun run build`, then `app/build.sh --no-register <scratch dir>` builds `AI Task Tracking.app` there
+- **Compiled binary:** `bun run build` → `dist/aitt` (macOS/Linux) or `dist/aitt.exe` (Windows), with UI and docs
+  embedded. Cross-target or custom output: `bun scripts/build-bin.ts --target bun-windows-x64 --outfile dist/aitt.exe`.
+- **macOS App:** `bun run build`, then `app/build.sh --no-register <scratch dir>` builds `AI Task Tracking.app` there
   without registering the `aitt://` scheme or writing the app's settings. Most app logic lives in
   `Sources/TrackerCore` and is covered by `bun run check:app`. Launching a dev build is the exception: it shares
   the settings domain `io.github.altoption.ai-task-tracking` with your installed app, and an `AITT_HOME` in its environment
   is saved there as the data folder (`trackerHome`). Quit your installed app first, note
   `defaults read io.github.altoption.ai-task-tracking trackerHome`, and write it back afterwards.
+- **Windows App:** on Windows, `.\app-win\scripts\build-win.ps1` builds the UI, docs, `dist\aitt.exe`, stages
+  `app-win\src-tauri\resources\bin\aitt.exe`, builds the NSIS installer (`AI-Task-Tracking-<version>-windows-x64-setup.exe`)
+  and portable zip (`AI-Task-Tracking-<version>-windows-x64.zip`) with `.sha256` checksums into `dist\release\<version>\`.
+  Flags: `-NoBundle`, `-PackageOnly`, `-ChecksumsOnly`. Test installers in a scratch folder with
+  `.\install.ps1 -AppDir <scratch> -Home <scratch> -Yes -NoLaunch`.
 - **Installers:** `./install.sh --dry-run` shows the plan without changing anything. For a real test install use a
   scratch app folder and data folder: `AITT_APP_DIR=<scratch> AITT_HOME=<scratch> ./install.sh --yes --no-launch`.
   A scratch app folder (anything but `~/Applications` or `/Applications`) is not registered with macOS, writes no
@@ -105,7 +122,19 @@ serves the build at `/docs/`, and `bun run build` embeds it in the binary.
    A notarization status other than Accepted stops the release before stapling and prints `notarytool log`.
    Publishing is refused up front when the tree is dirty or HEAD isn't on a branch of `origin`.
 
-Signing and notarizing never run in CI.
+Signing and notarizing for macOS never run in CI.
+
+### Windows releases (`.github/workflows/release-windows.yml`)
+Triggered on GitHub Release `published`/`created`, pushing a `v*` tag, or manual `workflow_dispatch`:
+1. Verifies the tag equals `v<package.json version>`.
+2. Runs `app-win\scripts\build-win.ps1` on `windows-latest` to produce `AI-Task-Tracking-<version>-windows-x64-setup.exe`
+   and `AI-Task-Tracking-<version>-windows-x64.zip`.
+3. When `AZURE_SIGNING_ENDPOINT` (and its paired `AZURE_SIGNING_*` / `AZURE_*` secrets) are set, signs `aitt.exe`,
+   `AITaskTracking.exe`, and the NSIS setup `.exe` via Azure Trusted Signing before generating `.sha256` checksums;
+   otherwise builds unsigned artifacts.
+4. Smoke-tests `dist\aitt.exe --version`, `aitt.exe serve` (`/api/health` and `/docs/`), and verifies both `.sha256`
+   files.
+5. Uploads both artifacts and their `.sha256` files to the `v<version>` GitHub Release.
 
 ## The MCP tool surface
 What agents see (tool descriptions, argument descriptions, annotations, server instructions and result shapes) is product UI. It lives in `src/tools/schemas.ts` (descriptions) and `src/mcp/surface.ts` (tool list, instructions preamble, result shaping). `tests/mcp/surface.test.ts` guards it:
@@ -118,8 +147,9 @@ The engine's HTTP tool API (`/api/tool/<name>`, used by the app's UI and menu ba
 
 ## Portability
 `tests/portability.test.ts` fails on machine- or owner-specific strings in product code (`src`, `ui`, `app/Sources`,
-`scripts`, `skills`, the installers): absolute `/Users` or `/Volumes` paths, an employer name, and the old product
-name `Tracker` (it survives only as the Swift target folder `app/Sources/Tracker`).
+`app-win/crates`, `app-win/src-tauri/src`, `app-win/scripts`, `scripts`, `skills`, `install.sh`, `uninstall.sh`,
+`install.ps1`, `uninstall.ps1`): absolute `/Users`, `C:\Users`, or `/Volumes` paths, an employer name, and the old
+product name `Tracker` (it survives only as the Swift target folder `app/Sources/Tracker` and the `TrackerApp/1` UA token).
 
 ## Agent eval
 `scripts/agent-eval.sh [--model <model>] [--keep] [--user-context]` runs `claude -p` (default model `haiku`) through five tasks against a throwaway data folder and engine on a free port: create an epic with three steps, ask what's next, mark a step done with a PR link, hand a step back to the owner (Waiting), and find an older issue and link it as related. It prints, per task, the tool calls in order and any tool errors, then state checks (epic with 3 chained children, a Done step with the PR link, a Waiting step, the related link, no duplicate epic).

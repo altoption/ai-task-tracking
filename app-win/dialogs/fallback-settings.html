@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>AI Task Tracking Settings</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="wrap">
+    <h1 id="status">Engine starting…</h1>
+    <div id="engineHelp" class="wrap" style="padding: 0; min-height: 0;">
+      <p>Settings is a page in the main window, and the engine serves it. It opens here by itself once the engine answers.</p>
+      <div class="actions">
+        <button id="retry" type="button" class="primary">Try Starting the Engine</button>
+      </div>
+      <p id="logHint" class="selectable">Still stopped? Quit AI Task Tracking and open it again. The log is in %LOCALAPPDATA%\AI Task Tracking\logs\engine.log.</p>
+    </div>
+    <label class="check-row">
+      <input id="login" type="checkbox" />
+      <span>Launch at login</span>
+    </label>
+  </div>
+  <script>
+    const invoke = (cmd, args = {}) => window.__TAURI_INTERNALS__.invoke(cmd, args);
+    const statusEl = document.getElementById('status');
+    const helpEl = document.getElementById('engineHelp');
+    const logHintEl = document.getElementById('logHint');
+    const loginEl = document.getElementById('login');
+
+    function applyState(state) {
+      if (!state) return;
+      if (typeof state.status === 'string') statusEl.textContent = state.status;
+      if (typeof state.showEngineHelp === 'boolean') {
+        helpEl.className = state.showEngineHelp ? 'wrap' : 'wrap hidden';
+      }
+      if (typeof state.logPath === 'string' && state.logPath) {
+        logHintEl.textContent = `Still stopped? Quit AI Task Tracking and open it again. The log is in ${state.logPath}.`;
+      }
+      if (typeof state.launchAtLogin === 'boolean') loginEl.checked = state.launchAtLogin;
+    }
+
+    window.__aittUpdate = applyState;
+
+    document.getElementById('retry').addEventListener('click', () => invoke('dialog_fallback_retry'));
+    loginEl.addEventListener('change', async () => {
+      try {
+        const res = await invoke('dialog_fallback_set_login', { enabled: loginEl.checked });
+        applyState(res);
+      } catch (_) {}
+    });
+
+    window.addEventListener('DOMContentLoaded', () => {
+      invoke('dialog_fallback_init').then(applyState).catch(() => {});
+    });
+  </script>
+</body>
+</html>

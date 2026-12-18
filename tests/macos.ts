@@ -1,4 +1,5 @@
 import { describe, test } from 'bun:test'
+import { symlink } from 'node:fs/promises'
 
 /**
  * Tests that drive macOS itself (codesign, app bundles, `/private/tmp`, `ps` paths, osascript): they run on macOS
@@ -8,10 +9,24 @@ export const MAC = process.platform === 'darwin'
 export const macTest = MAC ? test : test.skip
 export const macDescribe = MAC ? describe : describe.skip
 
-/**
- * Tests that make a folder read-only (chmod 0o555) to force a failed write. Root ignores file modes, so under root
- * (a container CI job, `sudo bun test`) the write succeeds and the test could only fail; skip it there. GitHub's
- * ubuntu-latest and macOS runners, and every local run, are not root, so these still run in CI.
- */
+export const WIN = process.platform === 'win32'
+export const POSIX = !WIN
+export const posixTest = POSIX ? test : test.skip
+export const posixDescribe = POSIX ? describe : describe.skip
+export const winTest = WIN ? test : test.skip
+export const winDescribe = WIN ? describe : describe.skip
+
+// Skip chmod read-only folder tests under root or Windows (NTFS ignores POSIX dir modes).
 export const ROOT = process.getuid?.() === 0
-export const permTest = ROOT ? test.skip : test
+export const permTest = ROOT || WIN ? test.skip : test
+
+// Create a symlink; returns false only on unprivileged Windows (EPERM), never swallows POSIX errors.
+export async function trySymlink(target: string, path: string, type?: 'file' | 'dir' | 'junction'): Promise<boolean> {
+  try {
+    await symlink(target, path, WIN ? type : undefined)
+    return true
+  } catch (e: unknown) {
+    if (WIN && (e as NodeJS.ErrnoException)?.code === 'EPERM') return false
+    throw e
+  }
+}

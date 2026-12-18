@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { rm, writeFile, readFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { Store } from '../../src/engine/store'
 import { watchFolder } from '../../src/engine/watch'
 import { startServer, type RunningServer } from '../../src/server/http'
 import { issuePath, miniCopy } from '../engine/helpers'
+import { trySymlink } from '../macos'
 
 let root: string
 let store: Store
@@ -72,7 +74,7 @@ describe('http api', () => {
         stalled: { idleHours: 0, windowDays: 7, reopens: 2, sessions: 3 },
       },
       // For the app's window and Settings popup: the theme shown and each theme's base and background.
-      theme: { selected: 'graphite', effective: 'graphite', themes: expect.arrayContaining([{ id: 'graphite', name: 'Graphite', base: 'dark', bg: '#141619' }, { id: 'dark', name: 'Dark', base: 'dark', bg: '#101012' }, { id: 'system', name: 'Match macOS', base: 'system' }]) },
+      theme: { selected: 'graphite', effective: 'graphite', themes: expect.arrayContaining([{ id: 'graphite', name: 'Graphite', base: 'dark', bg: '#141619' }, { id: 'dark', name: 'Dark', base: 'dark', bg: '#101012' }, { id: 'system', name: 'Match system', base: 'system' }]) },
       // For the app's Settings ▸ Hidden projects: every project by name, then "No project", and the hidden slugs.
       hiddenProjects: { selected: [], projects: [expect.objectContaining({ slug: expect.any(String) }), expect.anything(), { slug: '_none', name: 'No project' }] },
     })
@@ -308,19 +310,20 @@ describe('http api', () => {
   })
 
   test('serves project files at /files/<slug>/<name>, sandboxed, with no way out of files/', async () => {
-    const { mkdir, symlink } = await import('node:fs/promises')
-    const dir = `${root}/projects/support/files`
+    const { mkdir } = await import('node:fs/promises')
+    const dir = join(root, 'projects', 'support', 'files')
     await mkdir(dir, { recursive: true })
-    await writeFile(`${dir}/shot one.png`, 'PNGDATA')
-    await writeFile(`${dir}/.hidden`, 'x')
-    await symlink(`${root}/config.yml`, `${dir}/link.yml`)
+    await writeFile(join(dir, 'shot one.png'), 'PNGDATA')
+    await writeFile(join(dir, '.hidden'), 'x')
+    const linked = await trySymlink(join(root, 'config.yml'), join(dir, 'link.yml'), 'file')
     const r = await fetch(`${base}/files/support/shot%20one.png`)
     expect(r.status).toBe(200)
     expect(r.headers.get('content-type')).toBe('image/png')
     expect(r.headers.get('content-security-policy')).toContain('sandbox')
     expect(r.headers.get('x-content-type-options')).toBe('nosniff')
     expect(await r.text()).toBe('PNGDATA')
-    const bad = ['/files/support/..%2f..%2fconfig.yml', '/files/..%2f..%2f/config.yml', '/files/support/.hidden', '/files/support/link.yml',
+    const bad = ['/files/support/..%2f..%2fconfig.yml', '/files/..%2f..%2f/config.yml', '/files/support/.hidden',
+      ...(linked ? ['/files/support/link.yml'] : []),
       '/files/..%2fsupport%2ffiles/shot%20one.png', '/files/support/nope.png', '/files/support/%E0%A4%A']
     const statuses = await Promise.all(bad.map(async (p) => [p, (await fetch(`${base}${p}`)).status] as const))
     for (const [p, s] of statuses) expect(`${p} → ${s}`).toMatch(/→ 4\d\d$/)

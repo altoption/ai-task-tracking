@@ -1,6 +1,6 @@
 import { constants as fsConstants } from 'node:fs'
-import { mkdir, open, readdir, readFile, stat } from 'node:fs/promises'
-import { join } from 'node:path'
+import { lstat, mkdir, open, readdir, readFile, stat } from 'node:fs/promises'
+import { basename, join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import YAML from 'yaml'
 import type { Config, LabelDef, Milestone, Project, StatusDef, View } from '../model'
@@ -49,7 +49,7 @@ export const DEFAULT_LABELS: LabelDef[] = [
 
 export const DEFAULT_AGENTS_MD = `# AI Task Tracking — how to track your work
 
-This is the user's issue tracker on this Mac. Your repo (or folder) and branch are recorded on every write automatically. The user watches your changes live.
+This is the user's issue tracker on this computer. Your repo (or folder) and branch are recorded on every write automatically. The user watches your changes live.
 
 ## Start of a session
 - The user names an issue → \`get_issue({ id })\` (or \`get_tree\` for an epic) and work from it.
@@ -81,7 +81,7 @@ This is the user's issue tracker on this Mac. Your repo (or folder) and branch a
 ## Don't
 - Don't move issues to Later or off the user's board (\`set_plan\` later/null is the user's); don't create views; don't re-post issues that already exist.
 - When you mention an issue to the user, print it as a markdown link plus the app link, from the tool result's \`url\` and \`appUrl\`: \`[ENG-1 Title](http://127.0.0.1:7477/#/issue/ENG-1) · aitt://issue/ENG-1\`.
-- If a tool says "AI Task Tracking isn't running", ask the user to open AI Task Tracking from the menu bar. If it says it "didn't reply… may have been applied", check with \`get_issue\`/\`list_issues\` before retrying.
+- If a tool says "AI Task Tracking isn't running", ask the user to open it from the menu bar or system tray. If it says it "didn't reply… may have been applied", check with \`get_issue\`/\`list_issues\` before retrying.
 `
 
 // ---------- helpers ----------
@@ -262,7 +262,7 @@ const PROJECT_KEYS = ['name', 'key', 'status', 'color', 'repos', 'milestones']
 const MILESTONE_KEYS = ['name', 'description', 'target']
 
 export async function readProject(dir: string): Promise<Project> {
-  const slug = dir.replace(/\/+$/, '').split('/').pop()!
+  const slug = basename(dir)
   const { fm, body } = splitFrontMatter(await readFile(join(dir, 'project.md'), 'utf8'))
   const docs: Project['docs'] = []
   const docsDir = join(dir, 'docs')
@@ -400,10 +400,25 @@ const GITIGNORE_MAX_BYTES = 1024 * 1024
  * O_NOFOLLOW and checked with fstat on the same handle (no lstat/open race). Returns '' if missing,
  * null (after a warning) if it is a symlink, not a regular file, or larger than `maxBytes`.
  */
-async function readRegularFile(path: string, maxBytes: number): Promise<string | null> {
+export async function readRegularFile(
+  path: string,
+  maxBytes: number,
+  noFollow: number | undefined = fsConstants.O_NOFOLLOW,
+): Promise<string | null> {
+  if (noFollow === undefined) {
+    let lst
+    try {
+      lst = await lstat(path)
+    } catch (e) {
+      if ((e as { code?: string }).code === 'ENOENT') return ''
+      throw e
+    }
+    if (lst.isSymbolicLink()) { console.warn(`[meta] ${path} is a symlink; leaving it alone`); return null }
+    if (!lst.isFile()) { console.warn(`[meta] ${path} is not a regular file; leaving it alone`); return null }
+  }
   let fh
   try {
-    fh = await open(path, fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW)
+    fh = await open(path, fsConstants.O_RDONLY | (noFollow ?? 0))
   } catch (e) {
     const code = (e as { code?: string }).code
     if (code === 'ENOENT') return ''

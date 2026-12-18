@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { isCollapsed, isSidebarShortcut, loadCollapsed, saveCollapsed, SIDEBAR_KEY, toggled, type SidebarState } from '../../ui/sidebarState'
+import { isCollapsed, isSidebarShortcut, loadCollapsed, saveCollapsed, SIDEBAR_KEY, TOGGLE_SHORTCUT, toggled, toggleShortcutFor, type SidebarState } from '../../ui/sidebarState'
 
 const memory = () => {
   const m = new Map<string, string>()
@@ -52,5 +52,10 @@ describe('shortcut', () => {
     expect(isSidebarShortcut(key({ metaKey: true, shiftKey: true }))).toBe(false)
     expect(isSidebarShortcut(key({ metaKey: true, altKey: true }))).toBe(false)
     expect(isSidebarShortcut(key({ metaKey: true, key: ']' }))).toBe(false)
+  })
+  test('toggleShortcutFor picks ⌘\\ on mac and Ctrl+\\ on win', () => {
+    expect(TOGGLE_SHORTCUT).toBe('⌘\\')
+    expect(toggleShortcutFor('mac')).toBe('⌘\\')
+    expect(toggleShortcutFor('win')).toBe('Ctrl+\\')
   })
 })

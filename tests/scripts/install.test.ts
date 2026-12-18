@@ -2,7 +2,7 @@ import { afterAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { chmod, copyFile, lstat, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { macDescribe, macTest } from '../macos'
+import { macDescribe, macTest, posixDescribe } from '../macos'
 
 /**
  * install.sh's checks and plan, run as --dry-run (and the paths that stop before changing anything) with a temp
@@ -71,7 +71,7 @@ const untouched = async (sb: Awaited<ReturnType<typeof sandbox>>) => {
   expect(await readdir(sb.home)).toEqual([])
 }
 
-describe('install.sh --dry-run', () => {
+posixDescribe('install.sh --dry-run', () => {
   test('from a clone with no release: builds this checkout; changes nothing', async () => {
     const sb = await sandbox()
     const r = await sb.clone(['--dry-run'])
@@ -126,7 +126,7 @@ describe('install.sh --dry-run', () => {
   })
 })
 
-describe('install.sh when piped', () => {
+posixDescribe('install.sh when piped', () => {
   test('--help works without a file to read the comments from', async () => {
     const sb = await sandbox()
     const r = await sb.piped(['--help'])
@@ -141,7 +141,7 @@ describe('install.sh when piped', () => {
   })
 })
 
-describe('install.sh stops before changing anything', () => {
+posixDescribe('install.sh stops before changing anything', () => {
   macTest('without --yes and without a terminal it refuses (exit 1)', async () => {
     const sb = await sandbox()
     const r = await sb.clone([])
@@ -311,7 +311,7 @@ async function e2e(opts: { appsInHome?: boolean; aitt?: string } = {}) {
   return { base, home, apps, app: join(apps, 'AI Task Tracking.app'), zip, env, install, calls, version, leftovers }
 }
 
-describe('install.sh release path (end to end, nothing built)', () => {
+posixDescribe('install.sh release path (end to end, nothing built)', () => {
   macTest('upgrade: quits only the copy in AITT_APP_DIR, swaps the new app in, runs setup; scratch writes no settings', async () => {
     const t = await e2e()
     await bundle(t.apps, '0.0.9')
@@ -516,7 +516,7 @@ describe('install.sh release path (end to end, nothing built)', () => {
 })
 
 /** scripts/install.sh from a scratch copy of the scripts, with a stub app/build.sh: nothing is built or installed. */
-describe('scripts/install.sh', () => {
+posixDescribe('scripts/install.sh', () => {
   const dev = async () => {
     const t = await e2e({ appsInHome: true })
     const root = join(t.base, 'root'), stubs = join(t.base, 'stubs')
@@ -577,7 +577,7 @@ chmod +x "$dest/AI Task Tracking.app/Contents/Resources/aitt"
   return join(root, 'install.sh')
 }
 
-describe('install.sh on a terminal', () => {
+posixDescribe('install.sh on a terminal', () => {
   // A real pty as the controlling terminal, stdin not a terminal (as when piped into bash). Enter after each silence;
   // killed at the deadline, so a hang is a failure and not a stuck suite.
   const DRIVER = `
@@ -619,7 +619,7 @@ sys.exit(os.waitstatus_to_exitcode(st))
   })
 })
 
-describe('install.sh when interrupted', () => {
+posixDescribe('install.sh when interrupted', () => {
   macTest('Ctrl-C during the quit wait: the app that was running is reopened', async () => {
     const t = await e2e()
     await bundle(t.apps, '0.0.9')
@@ -647,7 +647,7 @@ describe('install.sh when interrupted', () => {
   })
 })
 
-describe('install.sh cleanup', () => {
+posixDescribe('install.sh cleanup', () => {
   macTest('a stage folder that cannot be removed: still success, a warning, and the lock is released', async () => {
     const t = await e2e()
     await bundle(t.apps, '0.0.9')
@@ -663,7 +663,7 @@ describe('install.sh cleanup', () => {
   })
 })
 
-describe('install.sh after a kill between the renames', () => {
+posixDescribe('install.sh after a kill between the renames', () => {
   const stranded = async (t: Awaited<ReturnType<typeof e2e>>) => {
     const stage = join(t.apps, '.aitt-install.abc123')
     await rename(await bundle(stage, '0.0.9'), join(stage, 'previous.app'))
@@ -753,7 +753,7 @@ describe('install.sh after a kill between the renames', () => {
   })
 })
 
-describe('install.sh lock details', () => {
+posixDescribe('install.sh lock details', () => {
   const locked = async (pid: string, command?: string) => {
     const t = await e2e()
     await bundle(t.apps, '0.0.9')
@@ -803,7 +803,7 @@ describe('install.sh lock details', () => {
   })
 })
 
-describe('install.sh smoke test', () => {
+posixDescribe('install.sh smoke test', () => {
   macTest('a binary that hangs is stopped and the release falls back; the lock is released', async () => {
     const t = await e2e({ aitt: '#!/bin/bash\nexec /bin/sleep 40\n' })
     await bundle(t.apps, '0.0.9')
