@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 import { existsSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
-import { homedir, tmpdir } from 'node:os'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import pkg from '../package.json'
 import { startGit } from './engine/git'
@@ -23,8 +23,9 @@ import { uninstallCommand } from './setup/uninstall'
 import { parseSetupArgs, runSetup, SETUP_USAGE, SetupInterrupted, terminalIO } from './setup/setup'
 import { initFolder, readConfig } from './store/metaFiles'
 import { aittEnv, DEFAULT_HOME_DIR } from './shared/env'
+import { openUrl, userHome } from './shared/platform'
 
-const dataHome = () => aittEnv('HOME') || join(homedir(), DEFAULT_HOME_DIR)
+const dataHome = () => aittEnv('HOME') || join(userHome(process.env), DEFAULT_HOME_DIR)
 
 async function serve(): Promise<void> {
   const root = dataHome()
@@ -79,7 +80,7 @@ async function setup(args: string[]): Promise<number> {
   const interactive = !parsed.yes && !!process.stdin.isTTY && !!process.stdout.isTTY
   const env = { ...process.env }
   try {
-    return await runSetup({ ...parsed.opts, userHome: process.env.HOME || homedir(), env }, terminalIO(interactive))
+    return await runSetup({ ...parsed.opts, userHome: userHome(process.env), env }, terminalIO(interactive))
   } catch (e) {
     if (e instanceof SetupInterrupted) { console.error('\naitt setup: interrupted'); return 130 }
     throw e
@@ -110,14 +111,14 @@ switch (cmd) {
   case 'serve': await serve(); break
   case 'mcp': await mcp(); break
   case 'open': process.exit(await openCommand(process.argv.slice(3), {
-    open: async (url) => Bun.spawn(['/usr/bin/open', url], { stdout: 'ignore', stderr: 'ignore' }).exited,
+    open: openUrl,
     port: () => enginePort(dataHome()),
     log: (l) => console.log(l),
   }))
   case 'docs': process.exit(await docsCommand(process.argv.slice(3), {
     port: () => enginePort(dataHome()),
     healthy: engineHealthy,
-    open: async (url) => Bun.spawn(['/usr/bin/open', url], { stdout: 'ignore', stderr: 'ignore' }).exited,
+    open: openUrl,
     log: (l) => console.log(l),
     error: (l) => console.error(l),
   }))
@@ -128,7 +129,7 @@ switch (cmd) {
     break
   }
   case 'setup': process.exit(await setup(process.argv.slice(3)))
-  case 'uninstall': process.exit(await uninstallCommand(process.argv.slice(3), { ...process.env }, process.env.HOME || homedir(), terminalIO))
+  case 'uninstall': process.exit(await uninstallCommand(process.argv.slice(3), { ...process.env }, userHome(process.env), terminalIO))
   case '--version': console.log(pkg.version); break
   case 'bench': {
     const n = Number(arg)

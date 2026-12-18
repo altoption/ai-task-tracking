@@ -3,10 +3,11 @@ import { existsSync } from 'node:fs'
 import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { baseOf, branchDiff, parseNumstat, plausibleBranch, runGit, splitPatch } from '../../src/engine/diff'
+import { baseOf, branchDiff, buildGitEnv, parseNumstat, PASS_ENV, plausibleBranch, runGit, safeConfig, splitPatch } from '../../src/engine/diff'
+import { IS_WIN } from '../../src/shared/platform'
 
 // Isolate from the user's git config.
-process.env.GIT_CONFIG_GLOBAL = '/dev/null'
+process.env.GIT_CONFIG_GLOBAL = IS_WIN ? 'NUL' : '/dev/null'
 process.env.GIT_CONFIG_NOSYSTEM = '1'
 
 async function git(cwd: string, ...args: string[]) {
@@ -57,6 +58,27 @@ describe('pure parts', () => {
   test('plausibleBranch refuses option-like and odd names', () => {
     for (const b of ['feat/x', 'jolt-8-verify', 'a.b_c']) expect(plausibleBranch(b)).toBe(true)
     for (const b of ['', '-p', '--output=/tmp/x', 'a b', 'a..b~1', 'x:y', 'a\nb']) expect(plausibleBranch(b)).toBe(false)
+  })
+  test('safeConfig uses NUL on Windows and /dev/null on POSIX; buildGitEnv forwards Windows runtime vars', () => {
+    expect(safeConfig(true)).toContain('core.hooksPath=NUL')
+    expect(safeConfig(false)).toContain('core.hooksPath=/dev/null')
+    expect(PASS_ENV).toEqual(expect.arrayContaining(['SYSTEMROOT', 'WINDIR', 'COMSPEC', 'USERPROFILE', 'TEMP', 'TMP', 'PATHEXT']))
+    const env = buildGitEnv({
+      Path: 'C:\\Program Files\\Git\\cmd',
+      SystemRoot: 'C:\\Windows',
+      Temp: 'C:\\Temp',
+      UserProfile: 'C:\\Users\\u',
+      PATHEXT: '.COM;.EXE',
+      GIT_DIR: 'C:\\evil',
+      GIT_EXTERNAL_DIFF: 'evil.bat',
+    }, 'win32')
+    expect(env.PATH).toBe('C:\\Program Files\\Git\\cmd')
+    expect(env.SYSTEMROOT).toBe('C:\\Windows')
+    expect(env.TEMP).toBe('C:\\Temp')
+    expect(env.USERPROFILE).toBe('C:\\Users\\u')
+    expect(env.PATHEXT).toBe('.COM;.EXE')
+    expect(env.GIT_DIR).toBeUndefined()
+    expect(env.GIT_EXTERNAL_DIFF).toBeUndefined()
   })
 })
 
@@ -118,11 +140,12 @@ describe('a repo whose config tries to run programs', () => {
     await writeFile(obj, `${signed}\n`)
     await git(evil, 'update-ref', 'refs/heads/feat/z', await git(evil, 'hash-object', '-t', 'commit', '-w', obj))
     const marker = join(scratch, 'pwned')
+    const markerSh = marker.replace(/\\/g, '/')
     const script = join(scratch, 'boom.sh')
-    await writeFile(script, `#!/bin/sh\ntouch "${marker}"\n`)
+    await writeFile(script, `#!/bin/sh\ntouch "${markerSh}"\n`)
     await chmod(script, 0o755)
     const hooks = join(scratch, 'hooks')
-    await Bun.write(join(hooks, 'post-checkout'), `#!/bin/sh\ntouch "${marker}"\n`)
+    await Bun.write(join(hooks, 'post-checkout'), `#!/bin/sh\ntouch "${markerSh}"\n`)
     for (const [k, v] of [
       ['core.fsmonitor', script], ['core.hooksPath', hooks], ['core.pager', script], ['diff.external', script],
       ['diff.boom.textconv', script], ['diff.boom.command', script], ['log.showSignature', 'true'], ['gpg.program', script],

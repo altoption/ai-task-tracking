@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { link, lstat, open, readdir, rename, unlink } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
+import { IS_WIN } from '../shared/platform'
 
 /** Exact name of an atomicWrite temp file: `.<name>.<12 lowercase hex>.tmp`. */
 export const TEMP_NAME = /^\..+\.[0-9a-f]{12}\.tmp$/
@@ -31,12 +32,35 @@ export async function removeStaleTemps(dir: string, minAgeMs: number): Promise<s
 
 const tempFor = (path: string) => join(dirname(path), `.${basename(path)}.${randomBytes(6).toString('hex')}.tmp`)
 
+const WIN_RETRY_CODES = new Set(['EPERM', 'EBUSY', 'EACCES'])
+const WIN_RETRY_DELAYS = [10, 20, 40, 80, 160]
+const LINK_FALLBACK_CODES = new Set(['EPERM', 'ENOSYS', 'EXDEV'])
+
+export async function renameAtomic(
+  from: string,
+  to: string,
+  opts: { win?: boolean; renameFn?: (a: string, b: string) => Promise<void>; sleepFn?: (ms: number) => Promise<void> } = {},
+): Promise<void> {
+  const isWin = opts.win ?? IS_WIN
+  const doRename = opts.renameFn ?? rename
+  const wait = opts.sleepFn ?? ((ms: number) => Bun.sleep(ms))
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await doRename(from, to)
+      return
+    } catch (e) {
+      const code = (e as { code?: string }).code
+      if (!isWin || !code || !WIN_RETRY_CODES.has(code) || attempt >= WIN_RETRY_DELAYS.length) throw e
+      await wait(WIN_RETRY_DELAYS[attempt]!)
+    }
+  }
+}
+
 async function writeTemp(tmp: string, data: string | Uint8Array, mode?: number): Promise<void> {
-  // With a mode, the temp file is created with it (the umask can only narrow it) and then set exactly,
-  // so the file never exists with wider permissions than asked for.
-  const fh = await open(tmp, 'wx', mode ?? 0o666)
+  // With a mode, the temp file is created with it (the umask can only narrow it) and then set exactly.
+  const fh = await open(tmp, 'wx', IS_WIN ? 0o666 : (mode ?? 0o666))
   try {
-    if (mode !== undefined) await fh.chmod(mode)
+    if (mode !== undefined && !IS_WIN) await fh.chmod(mode)
     await fh.writeFile(data, typeof data === 'string' ? 'utf8' : undefined)
     await fh.sync()
   } finally {
@@ -49,7 +73,7 @@ export async function atomicWrite(path: string, data: string | Uint8Array, mode?
   const tmp = tempFor(path)
   try {
     await writeTemp(tmp, data, mode)
-    await rename(tmp, path)
+    await renameAtomic(tmp, path)
   } catch (e) {
     await unlink(tmp).catch(() => {})
     throw e
@@ -60,11 +84,31 @@ export async function atomicWrite(path: string, data: string | Uint8Array, mode?
  * Create `path` with `data` atomically and exclusively: temp file, fsync, hard-link into place.
  * Fails with code EEXIST (leaving the existing file untouched) if `path` already exists.
  */
-export async function atomicCreate(path: string, data: string | Uint8Array): Promise<void> {
+export async function atomicCreate(
+  path: string,
+  data: string | Uint8Array,
+  linkFn: (existing: string, next: string) => Promise<void> = link,
+): Promise<void> {
   const tmp = tempFor(path)
   try {
     await writeTemp(tmp, data)
-    await link(tmp, path)
+    try {
+      await linkFn(tmp, path)
+    } catch (e) {
+      const code = (e as { code?: string }).code
+      if (!code || !LINK_FALLBACK_CODES.has(code)) throw e
+      // Filesystems without hard links (FAT32/exFAT/network shares): exclusive create directly.
+      const fh = await open(path, 'wx', 0o666)
+      try {
+        await fh.writeFile(data, typeof data === 'string' ? 'utf8' : undefined)
+        await fh.sync()
+      } catch (we) {
+        await fh.close().catch(() => {})
+        await unlink(path).catch(() => {})
+        throw we
+      }
+      await fh.close()
+    }
   } finally {
     await unlink(tmp).catch(() => {})
   }

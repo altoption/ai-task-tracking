@@ -9,8 +9,9 @@
 import { createHash } from 'node:crypto'
 import { realpathSync, statSync } from 'node:fs'
 import { mkdir, open, readFile } from 'node:fs/promises'
-import { basename, extname, isAbsolute, join, resolve, sep } from 'node:path'
+import { basename, extname, isAbsolute, join, resolve } from 'node:path'
 import type { Issue } from '../model'
+import { isPathInside, pathEquals } from '../shared/platform'
 import { atomicWrite } from '../store/atomic'
 
 /** What may be attached: images (shown inline) and PDF (linked). No SVG: it can carry script. */
@@ -48,7 +49,7 @@ export async function readUploads(list: unknown, cwd: string, roots: string[]): 
     const abs = isAbsolute(path) ? path : resolve(cwd, path)
     let real: string
     try { real = realpathSync(abs) } catch { fail(`${path}: file not found`); continue }
-    if (!inside.some((r) => real === r || real.startsWith(r + sep))) { fail(`${path}: only files inside the project folder or the temp folder can be attached`); continue }
+    if (!inside.some((r) => pathEquals(real, r) || isPathInside(real, r))) { fail(`${path}: only files inside the project folder or the temp folder can be attached`); continue }
     try {
       if (!statSync(real).isFile()) { fail(`${path}: not a file`); continue }
       if (statSync(real).size > ATTACH_MAX_BYTES) { fail(`${path}: larger than ${ATTACH_MAX_BYTES / 1024 / 1024} MB`); continue }

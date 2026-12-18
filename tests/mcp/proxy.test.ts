@@ -93,7 +93,7 @@ describe('tracker mcp', () => {
   test('started in $HOME (as desktop apps do): the workspace comes from the client\'s MCP roots', async () => {
     const fakeHome = join(wsDir, '..', 'fake-home'); mkdirSync(fakeHome, { recursive: true })
     const project = join(wsDir, '..', 'rooted-project'); mkdirSync(project, { recursive: true })
-    const c = await connect(srv.port, fakeHome, { HOME: fakeHome }, [pathToFileURL(project).href])
+    const c = await connect(srv.port, fakeHome, { HOME: fakeHome, USERPROFILE: fakeHome }, [pathToFileURL(project).href])
     const r: any = await c.callTool({ name: 'save_issue', arguments: { title: 'From roots', labels: ['Feature'] } })
     expect(r.isError).toBeFalsy()
     expect(store.get(JSON.parse(text(r)).id)?.touchedBy?.workspace).toBe('rooted-project')
@@ -102,7 +102,7 @@ describe('tracker mcp', () => {
 
   test('started in $HOME with no roots: AITT_WORKSPACE names the workspace', async () => {
     const fakeHome = join(wsDir, '..', 'fake-home'); mkdirSync(fakeHome, { recursive: true })
-    const c = await connect(srv.port, fakeHome, { HOME: fakeHome, AITT_WORKSPACE: 'named-ws' })
+    const c = await connect(srv.port, fakeHome, { HOME: fakeHome, USERPROFILE: fakeHome, AITT_WORKSPACE: 'named-ws' })
     const r: any = await c.callTool({ name: 'save_issue', arguments: { title: 'From env', labels: ['Feature'] } })
     expect(store.get(JSON.parse(text(r)).id)?.touchedBy?.workspace).toBe('named-ws')
     await c.close()
@@ -151,7 +151,7 @@ describe('tracker mcp', () => {
     const c = await connect(1) // nothing listens on port 1
     const r: any = await c.callTool({ name: 'whats_next', arguments: {} })
     expect(r.isError).toBe(true)
-    expect(text(r)).toBe("AI Task Tracking isn't running — open it from the menu bar (or run: aitt serve).")
+    expect(text(r)).toBe("AI Task Tracking isn't running — open it from the menu bar or system tray (or run: aitt serve).")
     await c.close()
   })
 

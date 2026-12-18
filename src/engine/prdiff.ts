@@ -33,7 +33,7 @@ interface Entry { at: number; value: PrDiff }
 /** Per-file counts from a unified patch (what `gh pr diff` prints). */
 export function filesOfPatch(patch: string): DiffFile[] {
   return splitPatch(patch).map((section) => {
-    const lines = section.split('\n')
+    const lines = section.split(/\r?\n/)
     const m = /^diff --git a\/(.*) b\/(.*)$/.exec(lines[0] ?? '')
     let path = m?.[2] ?? ''
     let oldPath: string | undefined
@@ -56,7 +56,7 @@ export function filesOfPatch(patch: string): DiffFile[] {
 
 const reasonOf = (p: GhProblem, err: string) =>
   p === 'missing' ? 'gh is not installed' : p === 'auth' ? 'gh is not signed in' : p === 'rate' ? 'GitHub rate limit; try again soon'
-    : p === 'access' ? "gh can't read this PR (signed in as an account without access?)" : err.split('\n')[0]!.slice(0, 200) || 'gh failed'
+    : p === 'access' ? "gh can't read this PR (signed in as an account without access?)" : err.split(/\r?\n/)[0]!.slice(0, 200) || 'gh failed'
 
 export class PrDiffs {
   private cache = new Map<string, Entry>()

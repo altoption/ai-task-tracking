@@ -16,11 +16,11 @@
  */
 import { existsSync } from 'node:fs'
 import { mkdir, readFile } from 'node:fs/promises'
-import { homedir } from 'node:os'
-import { dirname, isAbsolute, join } from 'node:path'
+import { dirname, join, posix, win32 } from 'node:path'
 import type { ChecksState, CiBadge, CiRules, CiStatus, Issue, PrState, StatusDef } from '../model'
 import { atomicWrite } from '../store/atomic'
 import { statusTypeOf } from '../shared/filter'
+import { envGet, userHome } from '../shared/platform'
 import type { ChangeEvent, Store } from './store'
 
 export const DEFAULT_CI: CiRules = { enabled: true, refreshMinutes: 2 }
@@ -231,13 +231,45 @@ export interface GhResult { code: number; stdout: string; stderr: string }
 export type GhRunner = (args: string[], opts?: { signal?: AbortSignal }) => Promise<GhResult>
 
 const GH_TIMEOUT_MS = 20_000
-/** Where `gh` lives when it isn't on PATH (a login item gets launchd's PATH): Homebrew on Apple Silicon and Intel, then ~/.local/bin. */
-export const GH_FALLBACKS = (home: string) => ['/opt/homebrew/bin/gh', '/usr/local/bin/gh', join(home, '.local', 'bin', 'gh')]
+/** Where `gh` lives when it isn't on PATH (Windows install locations or Homebrew/local on POSIX). */
+export function GH_FALLBACKS(
+  home: string,
+  env: Record<string, string | undefined> = process.env,
+  platform: NodeJS.Platform = process.platform,
+): string[] {
+  if (platform === 'win32') {
+    const prog = envGet(env, 'ProgramFiles', 'win32') || 'C:\\Program Files'
+    const local = envGet(env, 'LOCALAPPDATA', 'win32') || win32.join(home, 'AppData', 'Local')
+    return [
+      win32.join(prog, 'GitHub CLI', 'gh.exe'),
+      win32.join(local, 'Programs', 'GitHub CLI', 'gh.exe'),
+      win32.join(home, 'scoop', 'shims', 'gh.exe'),
+      win32.join(home, '.local', 'bin', 'gh.exe'),
+    ]
+  }
+  return ['/opt/homebrew/bin/gh', '/usr/local/bin/gh', posix.join(home, '.local', 'bin', 'gh')]
+}
 
 /** The `gh` to run: the first on PATH (absolute entries only), else the first fallback that exists; null: none. */
-export function resolveGh(o: { path: string | undefined; home: string; exists: (p: string) => boolean }): string | null {
-  const onPath = (o.path ?? '').split(':').filter((d) => d && isAbsolute(d)).map((d) => join(d, 'gh'))
-  return [...onPath, ...GH_FALLBACKS(o.home)].find((p) => o.exists(p)) ?? null
+export function resolveGh(o: {
+  path?: string
+  env?: Record<string, string | undefined>
+  home: string
+  exists: (p: string) => boolean
+  platform?: NodeJS.Platform
+}): string | null {
+  const platform = o.platform ?? process.platform
+  const isWin = platform === 'win32'
+  const ops = isWin ? win32 : posix
+  const rawPath = o.path !== undefined ? o.path : (o.env ? envGet(o.env, 'PATH', platform) : undefined)
+  const delim = isWin ? ';' : ':'
+  const names = isWin ? ['gh.exe', 'gh.cmd'] : ['gh']
+  const onPath = (rawPath ?? '')
+    .split(delim)
+    .map((d) => (isWin ? d.trim().replace(/^"(.*)"$/, '$1') : d))
+    .filter((d) => d && ops.isAbsolute(d))
+    .flatMap((d) => names.map((n) => ops.join(d, n)))
+  return [...onPath, ...GH_FALLBACKS(o.home, o.env, platform)].find((p) => o.exists(p)) ?? null
 }
 
 /** A runner for the `gh` that `bin()` names (found once, then kept; looked for again while missing, so a `gh`
@@ -251,8 +283,13 @@ export function makeGhRunner(bin: () => string | null): GhRunner {
   }
 }
 
-/** The real `gh`, found on PATH or in Homebrew's or ~/.local's bin folder. */
-export const ghRunner: GhRunner = makeGhRunner(() => resolveGh({ path: process.env.PATH, home: homedir(), exists: existsSync }))
+/** The real `gh`, found on PATH or in standard OS install folders. */
+export const ghRunner: GhRunner = makeGhRunner(() => resolveGh({
+  path: envGet(process.env, 'PATH'),
+  env: process.env,
+  home: userHome(process.env),
+  exists: existsSync,
+}))
 
 /** Spawn `gh`: argv array (no shell), no prompts, killed after 20 s or on `signal`. */
 async function spawnGh(bin: string, args: string[], signal?: AbortSignal): Promise<GhResult> {
@@ -559,7 +596,7 @@ export class CiRefresher implements CiLookup {
       this.cache.set(url, { ...(problem !== 'access' && prev?.status ? { status: prev.status } : {}), nextAt: now + wait, fails, error: problem })
       this.once(problem === 'access'
         ? `CI status: no access to ${prOf(url)?.repo ?? url} with gh`
-        : `CI status: gh pr view failed (${(r.stderr || r.stdout).trim().split('\n')[0]?.slice(0, 200) || `exit ${r.code}`})`)
+        : `CI status: gh pr view failed (${(r.stderr || r.stdout).trim().split(/\r?\n/)[0]?.slice(0, 200) || `exit ${r.code}`})`)
       this.changed()
       this.emitDiff(before)
       return true

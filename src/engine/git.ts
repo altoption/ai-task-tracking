@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import type { Actor } from '../model'
+import { envGet } from '../shared/platform'
 import { GITIGNORE_LINES, TEMP_NAME } from '../store/atomic'
 import { ensureGitignoreLine } from '../store/metaFiles'
 import type { FeedEvent } from './eventlog'
@@ -41,7 +42,7 @@ const GIT_TIMEOUT_MS = 30_000
 
 /** First meaningful stderr line with URL credentials masked, capped at 300 chars. */
 export function redact(text: string): string {
-  const line = text.split('\n').map((l) => l.trim()).find(Boolean) ?? ''
+  const line = text.split(/\r?\n/).map((l) => l.trim()).find(Boolean) ?? ''
   return line.replace(/:\/\/[^/@\s]+@/g, '://***@').slice(0, 300)
 }
 
@@ -92,7 +93,7 @@ export function startGit(store: Store, opts: { commitDelayMs: number; pushDelayM
     try {
       const p = Bun.spawn(['git', ...pre, ...args], {
         cwd: root, stdout: 'pipe', stderr: 'pipe',
-        env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_SSH_COMMAND: 'ssh -o BatchMode=yes' },
+        env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_SSH_COMMAND: envGet(process.env, 'GIT_SSH_COMMAND') || 'ssh -o BatchMode=yes' },
       })
       // Race the output against the timer: a killed git can leave a grandchild (hook, ssh) holding the pipes open.
       const timedOut = new Promise<'timeout'>((resolve) => {
@@ -132,7 +133,7 @@ export function startGit(store: Store, opts: { commitDelayMs: number; pushDelayM
   /** Cache `remote` and `ahead`; on first sight of the tracking ref, take lastPush from its reflog. */
   async function refreshRemote() {
     const remotes = await git(['remote'])
-    st.remote = remotes.ok && remotes.out.split('\n').includes('origin')
+    st.remote = remotes.ok && remotes.out.split(/\r?\n/).includes('origin')
     if (!st.remote || !(await git(['rev-parse', '-q', '--verify', 'HEAD'])).ok) { st.ahead = 0; return }
     const branch = await git(['symbolic-ref', '--short', '-q', 'HEAD'])
     const tracking = branch.ok && branch.out ? `refs/remotes/origin/${branch.out}` : ''
@@ -231,7 +232,7 @@ export function startGit(store: Store, opts: { commitDelayMs: number; pushDelayM
 
   async function push(): Promise<'none' | 'ok' | 'failed'> {
     const remotes = await git(['remote'])
-    st.remote = remotes.ok && remotes.out.split('\n').includes('origin')
+    st.remote = remotes.ok && remotes.out.split(/\r?\n/).includes('origin')
     if (!st.remote) { st.ahead = 0; return 'none' }
     const r = await git(['push', 'origin', 'HEAD'])
     if (r.ok) { st.lastPush = new Date().toISOString(); st.ahead = 0; delete st.pushError; return 'ok' }

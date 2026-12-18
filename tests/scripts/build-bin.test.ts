@@ -1,8 +1,8 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { buildBin } from '../../scripts/build-bin'
+import { dirname, join } from 'node:path'
+import { buildBin, parseBuildArgs, type BuildOpts } from '../../scripts/build-bin'
 
 /** scripts/build-bin.ts with every command stubbed: nothing is built or installed. */
 const temps: string[] = []
@@ -20,10 +20,21 @@ async function sandbox(docsBuild: 'ok' | 'fail', existingDocs = false) {
       if (docsBuild === 'fail') { await mkdir(docs, { recursive: true }); await writeFile(join(docs, 'half.html'), 'partial'); return 1 }
       await mkdir(docs, { recursive: true }); await writeFile(join(docs, 'index.html'), 'docs'); return 0
     }
-    if (cmd[1] === 'build') { await mkdir(join(root, 'dist'), { recursive: true }); await writeFile(join(root, 'dist', 'aitt'), 'engine'); return 0 }
+    if (cmd[1] === 'build') {
+      const outIdx = cmd.indexOf('--outfile')
+      const out = outIdx >= 0 ? cmd[outIdx + 1]! : 'dist/aitt'
+      await mkdir(dirname(join(root, out)), { recursive: true })
+      await writeFile(join(root, out), 'engine')
+      return 0
+    }
     return 99
   }
-  return { root, docs, calls, logs, warns, opts: (withDocs: boolean) => ({ root, withDocs, run, log: (l: string) => logs.push(l), warn: (l: string) => warns.push(l) }) }
+  return {
+    root, docs, calls, logs, warns,
+    opts: (withDocs: boolean, extra: Partial<BuildOpts> = {}): BuildOpts => ({
+      root, withDocs, platform: 'darwin', run, log: (l: string) => logs.push(l), warn: (l: string) => warns.push(l), ...extra,
+    }),
+  }
 }
 
 const assets = (cmd: string[]) => cmd.flatMap((a, i) => (cmd[i - 1] === '--asset' ? [a] : []))
@@ -60,5 +71,38 @@ describe('scripts/build-bin.ts', () => {
     expect(await buildBin(sb.opts(false))).toBe(0)
     expect(assets(sb.calls[0]!)).toEqual(['ui/dist'])
     expect(sb.logs.join('\n')).toContain('no docs embedded')
+  })
+
+  test('parseBuildArgs parses --target, --outfile and --with-docs', () => {
+    expect(parseBuildArgs(['--with-docs', '--target', 'bun-windows-x64', '--outfile', 'dist/aitt.exe']))
+      .toEqual({ withDocs: true, target: 'bun-windows-x64', outfile: 'dist/aitt.exe' })
+    expect(parseBuildArgs(['--target=bun-windows-x64', '--outfile=out/aitt.exe']))
+      .toEqual({ withDocs: false, target: 'bun-windows-x64', outfile: 'out/aitt.exe' })
+    expect(typeof parseBuildArgs(['--target'])).toBe('string')
+    expect(typeof parseBuildArgs(['--nope'])).toBe('string')
+  })
+
+  test('Windows target/platform defaults to dist/aitt.exe, passes PE metadata (optional icon) and omits --windows-hide-console', async () => {
+    const sb = await sandbox('ok')
+    expect(await buildBin(sb.opts(false, { platform: 'win32', version: '0.2.3-rc.1' }))).toBe(0)
+    const cmd1 = sb.calls.at(-1)!
+    expect(cmd1).toContain('--outfile')
+    expect(cmd1[cmd1.indexOf('--outfile') + 1]).toBe('dist/aitt.exe')
+    expect(cmd1).toContain('--windows-title')
+    expect(cmd1[cmd1.indexOf('--windows-version') + 1]).toBe('0.2.3.0')
+    expect(cmd1).toContain('--windows-description')
+    expect(cmd1).not.toContain('--windows-icon')
+    expect(cmd1).not.toContain('--windows-hide-console')
+
+    const icon = join(sb.root, 'app-win', 'src-tauri', 'icons', 'icon.ico')
+    await mkdir(dirname(icon), { recursive: true })
+    await writeFile(icon, 'ico')
+    expect(await buildBin(sb.opts(false, { platform: 'darwin', target: 'bun-windows-x64', outfile: 'dist/custom.exe', version: '1.2.3' }))).toBe(0)
+    const cmd2 = sb.calls.at(-1)!
+    expect(cmd2[cmd2.indexOf('--target') + 1]).toBe('bun-windows-x64')
+    expect(cmd2[cmd2.indexOf('--outfile') + 1]).toBe('dist/custom.exe')
+    expect(cmd2[cmd2.indexOf('--windows-version') + 1]).toBe('1.2.3.0')
+    expect(cmd2[cmd2.indexOf('--windows-icon') + 1]).toBe('app-win/src-tauri/icons/icon.ico')
+    expect(cmd2).not.toContain('--windows-hide-console')
   })
 })
