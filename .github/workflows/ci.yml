@@ -27,21 +27,30 @@ jobs:
     timeout-minutes: 20
     outputs:
       app_changed: ${{ steps.paths.outputs.app_changed }}
+      app_win_changed: ${{ steps.paths.outputs.app_win_changed }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0 # the PR base commit is needed for the app_changed diff
-      - name: Did the PR change app/ or this workflow
+      - name: Did the PR change app/, app-win/ or this workflow
         id: paths
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
             echo "app_changed=true" >> "$GITHUB_OUTPUT"
-          elif git diff --name-only "$BASE" HEAD -- app .github/workflows/ci.yml | grep -q .; then
-            echo "app_changed=true" >> "$GITHUB_OUTPUT"
+            echo "app_win_changed=true" >> "$GITHUB_OUTPUT"
           else
-            echo "app_changed=false" >> "$GITHUB_OUTPUT"
+            if git diff --name-only "$BASE" HEAD -- app .github/workflows/ci.yml | grep -q .; then
+              echo "app_changed=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "app_changed=false" >> "$GITHUB_OUTPUT"
+            fi
+            if git diff --name-only "$BASE" HEAD -- app-win .github/workflows/ci.yml | grep -q .; then
+              echo "app_win_changed=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "app_win_changed=false" >> "$GITHUB_OUTPUT"
+            fi
           fi
       - uses: oven-sh/setup-bun@v2
         with:
@@ -82,6 +91,73 @@ jobs:
           RESULT: ${{ needs.check-app-swift.result }}
         run: |
           echo "check-app-swift: $RESULT"
+          case "$RESULT" in
+            failure|cancelled) exit 1 ;;
+          esac
+
+  check-win:
+    name: check-win
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: bun run build:ui
+      - run: bun test
+        env:
+          SKIP_PERF: '1'
+      - name: Build Windows binary
+        run: bun run build:bin
+      - name: Smoke-test Windows binary
+        run: .\dist\aitt.exe --version
+
+  check-app-win-rust:
+    name: check-app-win-rust
+    runs-on: windows-latest
+    needs: [check]
+    if: github.event_name == 'push' || needs.check.outputs.app_win_changed == 'true'
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app-win -> target
+      # tauri-build verifies bundle.resources exist during compilation.
+      - name: Ensure placeholder engine resource for tauri-build
+        run: |
+          if (-not (Test-Path 'app-win\src-tauri\resources\bin\aitt.exe')) {
+            New-Item -ItemType Directory -Force -Path 'app-win\src-tauri\resources\bin' | Out-Null
+            New-Item -ItemType File -Force -Path 'app-win\src-tauri\resources\bin\aitt.exe' | Out-Null
+          }
+      - run: cargo --version
+      - run: rustc --version
+      - name: Run Rust workspace tests
+        working-directory: app-win
+        run: cargo test --workspace
+      - name: Build Windows desktop app (release)
+        working-directory: app-win
+        run: cargo build --release
+
+  # Mirrors check-app: green when check-app-win-rust passed or was skipped, red on failure or cancellation.
+  check-app-win:
+    name: check-app-win
+    runs-on: ubuntu-latest
+    needs: [check, check-app-win-rust]
+    if: always()
+    timeout-minutes: 5
+    steps:
+      - name: Windows app build result
+        env:
+          RESULT: ${{ needs.check-app-win-rust.result }}
+        run: |
+          echo "check-app-win-rust: $RESULT"
           case "$RESULT" in
             failure|cancelled) exit 1 ;;
           esac

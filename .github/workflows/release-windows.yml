@@ -1,0 +1,255 @@
+# Builds, optionally signs, smoke-tests, and uploads Windows x64 release assets to GitHub Releases.
+name: Release Windows
+
+on:
+  release:
+    types: [published, created]
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v0.2.0); defaults to v<package.json version>'
+        required: false
+        type: string
+      upload:
+        description: 'Upload built assets to the GitHub release'
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+  id-token: write
+
+concurrency:
+  group: release-windows-${{ github.event.release.tag_name || inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  release-windows:
+    name: Build and publish Windows x64
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - name: Verify release tag matches package.json version
+        id: meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          $pkg = Get-Content -Raw -LiteralPath 'package.json' -Encoding UTF8 | ConvertFrom-Json
+          $version = [string]$pkg.version
+          if (-not $version) { throw 'package.json has no version' }
+
+          $tag = switch ($env:EVENT_NAME) {
+            'release' { $env:RELEASE_TAG }
+            'push' { $env:REF_NAME }
+            'workflow_dispatch' { if ($env:INPUT_TAG) { $env:INPUT_TAG } else { "v$version" } }
+            default { $env:REF_NAME }
+          }
+          $tag = $tag.Trim()
+          $expected = "v$version"
+          if ($tag -ne $expected) {
+            throw "Release tag '$tag' does not match package.json version '$expected'."
+          }
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          "version=$version" >> $env:GITHUB_OUTPUT
+          Write-Host "Verified release tag $tag (version $version)"
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app-win -> target
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: tauri-cli@2
+
+      - name: Check Azure Trusted Signing configuration
+        id: signing
+        env:
+          AZURE_SIGNING_ENDPOINT: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+        run: |
+          if (-not [string]::IsNullOrWhiteSpace($env:AZURE_SIGNING_ENDPOINT)) {
+            "enabled=true" >> $env:GITHUB_OUTPUT
+            if ([string]::IsNullOrWhiteSpace($env:AZURE_CLIENT_SECRET) -and -not [string]::IsNullOrWhiteSpace($env:AZURE_SUBSCRIPTION_ID)) {
+              "use_oidc=true" >> $env:GITHUB_OUTPUT
+            } else {
+              "use_oidc=false" >> $env:GITHUB_OUTPUT
+            }
+          } else {
+            "enabled=false" >> $env:GITHUB_OUTPUT
+            "use_oidc=false" >> $env:GITHUB_OUTPUT
+            Write-Host 'AZURE_SIGNING_ENDPOINT is not configured; building unsigned release.'
+          }
+
+      - name: Azure OIDC login
+        if: steps.signing.outputs.enabled == 'true' && steps.signing.outputs.use_oidc == 'true'
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Build Windows release (unsigned)
+        if: steps.signing.outputs.enabled != 'true'
+        run: .\app-win\scripts\build-win.ps1
+
+      - name: Compile Windows binaries for signing
+        if: steps.signing.outputs.enabled == 'true'
+        run: .\app-win\scripts\build-win.ps1 -NoBundle
+
+      - name: Sign Windows executables with Azure Trusted Signing
+        if: steps.signing.outputs.enabled == 'true'
+        uses: azure/artifact-signing-action@v2
+        env:
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+        with:
+          endpoint: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ secrets.AZURE_SIGNING_CERT_PROFILE }}
+          files: |
+            ${{ github.workspace }}\dist\aitt.exe
+            ${{ github.workspace }}\app-win\src-tauri\resources\bin\aitt.exe
+            ${{ github.workspace }}\app-win\target\release\AITaskTracking.exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+
+      - name: Package signed Windows binaries into NSIS installer and zip
+        if: steps.signing.outputs.enabled == 'true'
+        run: .\app-win\scripts\build-win.ps1 -PackageOnly
+
+      - name: Sign NSIS setup executable with Azure Trusted Signing
+        if: steps.signing.outputs.enabled == 'true'
+        uses: azure/artifact-signing-action@v2
+        env:
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+        with:
+          endpoint: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ secrets.AZURE_SIGNING_CERT_PROFILE }}
+          files: ${{ github.workspace }}\dist\release\${{ steps.meta.outputs.version }}\AI-Task-Tracking-${{ steps.meta.outputs.version }}-windows-x64-setup.exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+
+      - name: Refresh SHA-256 checksums after signing
+        if: steps.signing.outputs.enabled == 'true'
+        run: .\app-win\scripts\build-win.ps1 -ChecksumsOnly
+
+      - name: Smoke-test dist/aitt.exe and verify release checksums
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          $verOut = (& .\dist\aitt.exe --version | Out-String).Trim()
+          if ($LASTEXITCODE -ne 0) { throw "dist/aitt.exe --version failed with exit $LASTEXITCODE" }
+          Write-Host "aitt.exe --version => $verOut"
+          if ($verOut -notmatch [regex]::Escape($env:VERSION)) {
+            throw "Expected version $($env:VERSION) in output: $verOut"
+          }
+
+          $smokeHome = Join-Path $env:RUNNER_TEMP "aitt-smoke-$PID"
+          New-Item -ItemType Directory -Force -Path $smokeHome | Out-Null
+          $psi = New-Object System.Diagnostics.ProcessStartInfo
+          $psi.FileName = (Resolve-Path '.\dist\aitt.exe').Path
+          $psi.Arguments = 'serve'
+          $psi.UseShellExecute = $false
+          $psi.CreateNoWindow = $true
+          $psi.EnvironmentVariables['AITT_HOME'] = $smokeHome
+          $psi.EnvironmentVariables['AITT_PORT'] = '7499'
+          $proc = [System.Diagnostics.Process]::Start($psi)
+          try {
+            $health = $null
+            for ($i = 0; $i -lt 60; $i++) {
+              if ($proc.HasExited) { throw "aitt.exe serve exited early with code $($proc.ExitCode)" }
+              try {
+                $resp = Invoke-RestMethod -Uri 'http://127.0.0.1:7499/api/health' -TimeoutSec 2
+                if ($resp.ok -eq $true) {
+                  $health = $resp
+                  break
+                }
+              } catch {
+                Start-Sleep -Milliseconds 250
+              }
+            }
+            if ($null -eq $health) { throw 'aitt.exe serve did not answer /api/health within 15s' }
+            Write-Host "Health OK: version=$($health.version) home=$($health.home)"
+            if ($health.version -ne $env:VERSION) {
+              throw "Health version '$($health.version)' != '$($env:VERSION)'"
+            }
+            $docsResp = Invoke-WebRequest -Uri 'http://127.0.0.1:7499/docs/' -UseBasicParsing -TimeoutSec 2
+            if ($docsResp.StatusCode -ne 200) { throw "Expected 200 from /docs/, got $($docsResp.StatusCode)" }
+          } finally {
+            if (-not $proc.HasExited) { try { $proc.Kill() } catch {} }
+            $proc.Dispose()
+            Remove-Item -LiteralPath $smokeHome -Recurse -Force -ErrorAction SilentlyContinue
+          }
+
+          $outDir = "dist\release\$($env:VERSION)"
+          foreach ($name in @(
+            "AI-Task-Tracking-$($env:VERSION)-windows-x64-setup.exe",
+            "AI-Task-Tracking-$($env:VERSION)-windows-x64.zip"
+          )) {
+            $file = Join-Path $outDir $name
+            $shaFile = "$file.sha256"
+            if (-not (Test-Path -LiteralPath $file)) { throw "Missing artifact: $file" }
+            if (-not (Test-Path -LiteralPath $shaFile)) { throw "Missing checksum: $shaFile" }
+            $want = (([string](Get-Content -Raw -LiteralPath $shaFile -Encoding UTF8)).Trim() -split '\s+')[0].ToLowerInvariant()
+            $got = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($got -ne $want) { throw "Checksum mismatch for ${name}: expected $want, got $got" }
+            Write-Host "[ok] verified $name ($got)"
+          }
+
+      - name: Upload workflow build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-release-${{ steps.meta.outputs.version }}
+          path: dist/release/${{ steps.meta.outputs.version }}/*
+
+      - name: Upload assets to GitHub Release
+        if: github.event_name != 'workflow_dispatch' || inputs.upload != false
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          $outDir = "dist\release\$($env:VERSION)"
+          $files = @(
+            (Join-Path $outDir "AI-Task-Tracking-$($env:VERSION)-windows-x64-setup.exe"),
+            (Join-Path $outDir "AI-Task-Tracking-$($env:VERSION)-windows-x64-setup.exe.sha256"),
+            (Join-Path $outDir "AI-Task-Tracking-$($env:VERSION)-windows-x64.zip"),
+            (Join-Path $outDir "AI-Task-Tracking-$($env:VERSION)-windows-x64.zip.sha256")
+          )
+          $exists = $true
+          gh release view $env:TAG *> $null
+          if ($LASTEXITCODE -ne 0) { $exists = $false }
+          if (-not $exists) {
+            $notes = "Install on Windows: ``irm https://raw.githubusercontent.com/$($env:GITHUB_REPOSITORY)/HEAD/install.ps1 | iex`` or run the setup ``.exe``."
+            gh release create $env:TAG @files --title "AI Task Tracking $($env:VERSION)" --notes $notes
+            if ($LASTEXITCODE -ne 0) { throw "gh release create failed with exit $LASTEXITCODE" }
+          } else {
+            gh release upload $env:TAG @files --clobber
+            if ($LASTEXITCODE -ne 0) { throw "gh release upload failed with exit $LASTEXITCODE" }
+          }
