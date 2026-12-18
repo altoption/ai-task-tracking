@@ -1,0 +1,27 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "dialogs",
+  "description": "Allow dialog commands only on local internal dialog windows.",
+  "windows": [
+    "quick-capture",
+    "sync-panel",
+    "first-run",
+    "fallback-settings"
+  ],
+  "local": true,
+  "permissions": [
+    "allow-dialog-quick-capture-init",
+    "allow-dialog-quick-capture-submit",
+    "allow-dialog-quick-capture-open",
+    "allow-dialog-quick-capture-close",
+    "allow-dialog-sync-init",
+    "allow-dialog-sync-action",
+    "allow-dialog-first-run-init",
+    "allow-dialog-first-run-copy",
+    "allow-dialog-first-run-open-terminal",
+    "allow-dialog-first-run-skip",
+    "allow-dialog-fallback-init",
+    "allow-dialog-fallback-retry",
+    "allow-dialog-fallback-set-login"
+  ]
+}

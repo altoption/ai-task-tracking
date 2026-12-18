@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>AI Task Tracking</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="wrap">
+    <div class="head-row">
+      <div id="spinner" class="spinner"></div>
+      <h1 id="heading">Syncing before quit…</h1>
+    </div>
+    <p id="message" class="selectable"></p>
+    <div id="actions" class="actions right"></div>
+  </div>
+  <script>
+    const invoke = (cmd, args = {}) => window.__TAURI_INTERNALS__.invoke(cmd, args);
+    const spinnerEl = document.getElementById('spinner');
+    const headingEl = document.getElementById('heading');
+    const messageEl = document.getElementById('message');
+    const actionsEl = document.getElementById('actions');
+    let cancelAction = null;
+    let defaultAction = null;
+
+    function applyState(state) {
+      if (!state) return;
+      headingEl.textContent = state.heading || 'Syncing before quit…';
+      messageEl.textContent = state.message || '';
+      messageEl.style.color = state.spinning ? 'var(--muted)' : 'var(--text)';
+      spinnerEl.className = state.spinning ? 'spinner' : 'spinner hidden';
+      actionsEl.innerHTML = '';
+      cancelAction = null;
+      defaultAction = null;
+      for (const c of (state.choices || [])) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = c.title;
+        if (c.destructive) btn.className = 'danger';
+        else if (c.isDefault) btn.className = 'primary';
+        if (c.isCancel) cancelAction = c.action;
+        if (c.isDefault) defaultAction = c.action;
+        btn.addEventListener('click', () => invoke('dialog_sync_action', { action: c.action }));
+        actionsEl.appendChild(btn);
+      }
+    }
+
+    window.__aittUpdate = applyState;
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && cancelAction) {
+        e.preventDefault();
+        invoke('dialog_sync_action', { action: cancelAction });
+      } else if (e.key === 'Enter' && defaultAction) {
+        e.preventDefault();
+        invoke('dialog_sync_action', { action: defaultAction });
+      }
+    });
+
+    window.addEventListener('DOMContentLoaded', () => {
+      invoke('dialog_sync_init').then(applyState).catch(() => {});
+    });
+  </script>
+</body>
+</html>

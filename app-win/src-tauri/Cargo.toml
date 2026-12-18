@@ -1,0 +1,48 @@
+[package]
+name = "aitt-win"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "AI Task Tracking Windows desktop app"
+
+[lib]
+name = "aitt_win_lib"
+crate-type = ["rlib"]
+
+[[bin]]
+name = "AITaskTracking"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+aitt-core = { path = "../crates/aitt-core" }
+futures-util = "0.3"
+png = "0.17"
+reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "http2"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
+tauri-plugin-autostart = "2"
+tauri-plugin-deep-link = "2"
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-notification = "2.6"
+tauri-plugin-opener = "2"
+tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
+url = "2"
+
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.39"
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_Security",
+    "Win32_System_JobObjects",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Registry",
+    "Win32_System_Threading",
+    "Win32_UI_WindowsAndMessaging",
+] }
+windows-core = "0.62"
