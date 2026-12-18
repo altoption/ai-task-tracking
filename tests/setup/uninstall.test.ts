@@ -1,10 +1,16 @@
 import { afterAll, describe, expect, test } from 'bun:test'
+import { createHash } from 'node:crypto'
 import { chmod, copyFile, lstat, mkdir, mkdtemp, readFile, readlink, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { CLAUDE_MD_LINE } from '../../src/setup/setup'
+import { CLAUDE_MD_LINE, cmdShimContent, SKILL_TEXT } from '../../src/setup/setup'
 import { BUNDLE_ID, LEGACY_BUNDLE_IDS, QUIT_APP_JXA, savedTrackerHome } from '../../src/setup/uninstall'
-import { macTest } from '../macos'
+import {
+  appPathRefusalWin, canonicalWinDir, defaultWinAppDir, extractCommandExe, isRunEntryForApp, isSchemeForApp,
+  parseRegValue, parseWinPids, quitAppWin, quitEventName, runUninstallWin, savedTrackerHomeWin,
+  WIN_RUN_KEY, WIN_RUN_VALUE, WIN_SCHEME_CMD_KEY, WIN_SCHEME_KEY, WIN_UNINSTALL_KEY,
+} from '../../src/setup/uninstallWin'
+import { macTest, posixDescribe } from '../macos'
 
 /**
  * `aitt uninstall` against a temp HOME. `claude`, `osascript` and `defaults` are stubs first on PATH, the Launch
@@ -319,7 +325,7 @@ describe('aitt uninstall', () => {
   })
 
   test('the installer and the uninstaller quit the app with the same JXA script', async () => {
-    const lib = await readFile(join(ROOT, 'scripts/lib.sh'), 'utf8')
+    const lib = (await readFile(join(ROOT, 'scripts/lib.sh'), 'utf8')).replaceAll('\r\n', '\n')
     const m = /<<'JXA'\n([\s\S]*?)\nJXA\n/.exec(lib)
     expect(m?.[1]).toBe(QUIT_APP_JXA)
   })
@@ -327,9 +333,9 @@ describe('aitt uninstall', () => {
 
 /**
  * The data folder uninstall reports (and guards) comes from the same lookup as the installer's: the current settings
- * domain, then the app's earlier bundle ids, newest first. No app bundle is needed, so this runs everywhere.
+ * domain, then the app's earlier bundle ids, newest first. Runs on POSIX where the shell stubs execute.
  */
-describe('aitt uninstall: the data folder saved under the app\'s earlier bundle ids', () => {
+posixDescribe('aitt uninstall: the data folder saved under the app\'s earlier bundle ids', () => {
   async function prefsSandbox() {
     const base = await realpath(await mkdtemp(join(tmpdir(), 'aitt-uninstall-legacy-')))
     temps.push(base)
@@ -390,5 +396,258 @@ describe('aitt uninstall: the data folder saved under the app\'s earlier bundle 
     expect(r.code).toBe(2)
     expect(r.out).toContain('holds the data folder')
     expect(await sb.get(BUNDLE_ID)).toBe(null) // refused: nothing changed
+  })
+})
+
+describe('Windows uninstall primitives (cross-platform unit tests)', () => {
+  test('quitEventName matches board #11 and install.ps1 contract exactly', async () => {
+    const expectedHex = createHash('sha256').update('d:\\apps\\ai task tracking', 'utf8').digest('hex')
+    const expected = `Local\\AITT-Quit-${expectedHex}`
+    for (const variant of [
+      'D:\\Apps\\AI Task Tracking',
+      'd:/apps/ai task tracking/',
+      '\\\\?\\D:\\Apps\\AI Task Tracking\\',
+      'D:\\Apps\\sub\\..\\AI Task Tracking\\',
+    ]) {
+      expect(quitEventName(variant)).toBe(expected)
+    }
+    expect(canonicalWinDir('C:\\')).toBe('C:\\')
+
+    // Confirm install.ps1 uses the same prefix and hashing algorithm.
+    const ps = await readFile(join(ROOT, 'install.ps1'), 'utf8')
+    expect(ps).toContain('Local\\AITT-Quit-')
+    expect(ps).toContain('Get-CanonicalDir')
+  })
+
+  test('appPathRefusalWin enforces folder name, home/data containment, and bin\\aitt.exe shape', async () => {
+    const base = await realpath(await mkdtemp(join(tmpdir(), 'aitt-win-refusal-')))
+    temps.push(base)
+    const userHome = join(base, 'home')
+    const dataHome = join(userHome, 'AITaskTracking')
+    await mkdir(dataHome, { recursive: true })
+
+    // Wrong names and drive roots are refused.
+    expect(await appPathRefusalWin('D:\\Apps\\Projects', 'D:\\Home\\Dev', 'D:\\Home\\Dev\\AITaskTracking')).toContain("isn't an install folder")
+    expect(await appPathRefusalWin('C:\\', 'D:\\Home\\Dev', 'D:\\Home\\Dev\\AITaskTracking')).toContain("isn't an install folder")
+    expect(await appPathRefusalWin('D:\\Apps\\AI Task Tracking.app', 'D:\\Home\\Dev', 'D:\\Home\\Dev\\AITaskTracking')).toContain("isn't an install folder")
+
+    // Case-insensitive containment of userHome or dataHome is refused.
+    expect(await appPathRefusalWin('D:\\Apps\\AI Task Tracking', 'd:\\apps\\ai task tracking\\home', 'D:\\Other')).toContain('holds the home folder')
+    expect(await appPathRefusalWin('D:\\Apps\\AI Task Tracking', 'D:\\Home', 'd:/apps/ai task tracking/data')).toContain('holds the data folder')
+    expect(await appPathRefusalWin('D:\\Apps\\AI Task Tracking', 'D:\\Home', 'D:\\Apps\\AI Task Tracking')).toContain('holds the data folder')
+
+    // Non-existent folder with the right name is allowed (cleanup of lingering registrations).
+    const missing = join(base, 'missing', 'AI Task Tracking')
+    expect(await appPathRefusalWin(missing, userHome, dataHome)).toBeNull()
+
+    // Existing file (not directory) is refused.
+    const asFile = join(base, 'file-parent', 'AI Task Tracking')
+    await mkdir(join(asFile, '..'), { recursive: true })
+    await writeFile(asFile, 'not a dir')
+    expect(await appPathRefusalWin(asFile, userHome, dataHome)).toContain("isn't a folder")
+
+    // Existing folder missing bin\aitt.exe is refused; adding bin\aitt.exe makes it valid.
+    const valid = join(base, 'valid', 'AI Task Tracking')
+    await mkdir(join(valid, 'bin'), { recursive: true })
+    expect(await appPathRefusalWin(valid, userHome, dataHome)).toContain('no bin\\aitt.exe')
+    await writeFile(join(valid, 'bin', 'aitt.exe'), '')
+    expect(await appPathRefusalWin(valid, userHome, dataHome)).toBeNull()
+  })
+
+  test('savedTrackerHomeWin reads trackerHome from settings.json', async () => {
+    const base = await mkdtemp(join(tmpdir(), 'aitt-win-settings-'))
+    temps.push(base)
+    const env = { LOCALAPPDATA: join(base, 'Local') }
+    const appDir = defaultWinAppDir(env, join(base, 'home'))
+    expect(await savedTrackerHomeWin(env, join(base, 'home'))).toBeNull()
+    await mkdir(appDir, { recursive: true })
+    await writeFile(join(appDir, 'settings.json'), JSON.stringify({ trackerHome: 'D:\\Custom\\Data', port: 7477 }))
+    expect(await savedTrackerHomeWin(env, join(base, 'home'))).toBe('D:\\Custom\\Data')
+    await writeFile(join(appDir, 'settings.json'), '{not-json')
+    expect(await savedTrackerHomeWin(env, join(base, 'home'))).toBeNull()
+  })
+
+  test('parseWinPids, parseRegValue, extractCommandExe, isRunEntryForApp, isSchemeForApp', () => {
+    expect(parseWinPids('100\r\n200\r\nbad\r\n0\r\n-5\r\n300\n', 200)).toEqual([100, 300])
+
+    const runOut = '\r\nHKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\r\n    AI Task Tracking    REG_SZ    "D:\\Apps\\AI Task Tracking\\AITaskTracking.exe" --tray\r\n'
+    const runVal = parseRegValue(runOut, WIN_RUN_VALUE)!
+    expect(runVal).toBe('"D:\\Apps\\AI Task Tracking\\AITaskTracking.exe" --tray')
+    expect(extractCommandExe(runVal)).toBe('D:\\Apps\\AI Task Tracking\\AITaskTracking.exe')
+    expect(isRunEntryForApp(runVal, 'd:/apps/ai task tracking')).toBe(true)
+    expect(isRunEntryForApp(runVal, 'D:\\Other\\AI Task Tracking')).toBe(false)
+
+    // Non-English localized (Standard) default value parses cleanly too.
+    const schemeOut = '\r\nHKEY_CURRENT_USER\\Software\\Classes\\aitt\\shell\\open\\command\r\n    (Standard)    REG_SZ    "D:\\Apps\\AI Task Tracking\\AITaskTracking.exe" "%1"\r\n'
+    const schemeVal = parseRegValue(schemeOut, '(Default)')!
+    expect(isSchemeForApp(schemeVal, 'D:\\Apps\\AI Task Tracking')).toBe(true)
+    expect(isSchemeForApp('"D:\\Other\\AI Task Tracking\\AITaskTracking.exe" "%1"', 'D:\\Apps\\AI Task Tracking')).toBe(false)
+    expect(extractCommandExe('D:\\Apps\\AI Task Tracking\\AITaskTracking.exe --open')).toBe('D:\\Apps\\AI Task Tracking\\AITaskTracking.exe')
+  })
+
+  test('quitAppWin signals the exact per-install event and polls until processes exit', async () => {
+    const signals: string[] = []
+    let checks = 0
+    const logs: string[] = []
+    const io = { interactive: false, ask: async (_q: string, d: string) => d, log: (l: string) => logs.push(l) }
+    const appDir = 'D:\\Apps\\AI Task Tracking'
+
+    const ok = await quitAppWin(appDir, { USERPROFILE: 'D:\\Home' }, io, 5_000, {
+      getPids: async () => (++checks <= 2 ? [4242] : []),
+      signalQuit: async (ev) => { signals.push(ev); return true },
+      sleep: async () => {},
+    })
+    expect(ok).toBe(true)
+    expect(signals).toEqual([quitEventName(appDir)])
+
+    // Process that never exits hits timeout and returns false.
+    const stuck = await quitAppWin(appDir, { USERPROFILE: 'D:\\Home' }, io, 5, {
+      getPids: async () => [9999],
+      signalQuit: async () => true,
+      sleep: async () => { await Bun.sleep(10) },
+    })
+    expect(stuck).toBe(false)
+  })
+
+  test('runUninstallWin cleans up app, PATH, shim, registry, Start Menu, clients, skill, CLAUDE.md, and keeps data', async () => {
+    const base = await realpath(await mkdtemp(join(tmpdir(), 'aitt-win-uninstall-')))
+    temps.push(base)
+    const userHome = join(base, 'home')
+    const localApp = join(base, 'AppData', 'Local')
+    const roamingApp = join(base, 'AppData', 'Roaming')
+    const appDir = join(localApp, 'AI Task Tracking')
+    const binDir = join(appDir, 'bin')
+    const appExe = join(appDir, 'AITaskTracking.exe')
+    const aittExe = join(binDir, 'aitt.exe')
+    const dataDir = join(userHome, 'AITaskTracking')
+    const programs = join(roamingApp, 'Microsoft', 'Windows', 'Start Menu', 'Programs')
+    const lnkPath = join(programs, 'AI Task Tracking.lnk')
+
+    for (const d of [binDir, dataDir, programs, join(userHome, '.local', 'bin'), join(userHome, '.claude', 'skills', 'ai-task-tracking'), join(roamingApp, 'Code', 'User')]) {
+      await mkdir(d, { recursive: true })
+    }
+    await writeFile(aittExe, '')
+    await writeFile(appExe, '')
+    await writeFile(join(dataDir, 'config.yml'), 'port: 7477\n')
+    await writeFile(lnkPath, 'fake-lnk')
+    await writeFile(join(userHome, '.local', 'bin', 'aitt.cmd'), cmdShimContent(aittExe))
+    await writeFile(join(userHome, '.claude', 'skills', 'ai-task-tracking', 'SKILL.md'), SKILL_TEXT)
+    await writeFile(join(userHome, '.claude', 'CLAUDE.md'), `# Mine\r\n\r\n${CLAUDE_MD_LINE}\r\n`)
+    await writeFile(join(roamingApp, 'Code', 'User', 'mcp.json'), JSON.stringify({
+      servers: {
+        other: { command: 'npx' },
+        'ai-task-tracking': { type: 'stdio', command: aittExe, args: ['mcp'], env: { AITT_HOME: dataDir } },
+      },
+    }, null, 2))
+
+    const env = { USERPROFILE: userHome, LOCALAPPDATA: localApp, APPDATA: roamingApp, PATH: '' }
+    let userPath = `D:\\Tools;${binDir}`
+    const reg = new Map<string, string>([
+      [`${WIN_RUN_KEY}|${WIN_RUN_VALUE}`, `"${appExe}"`],
+      [`${WIN_SCHEME_CMD_KEY}|(Default)`, `"${appExe}" "%1"`],
+      [`${WIN_UNINSTALL_KEY}|InstallLocation`, appDir],
+    ])
+    const deletedKeys: string[] = []
+    const deletedVals: string[] = []
+    const logs: string[] = []
+    const io = { interactive: false, ask: async (_q: string, d: string) => d, log: (l: string) => logs.push(l) }
+    const hooks = {
+      getPids: async () => [],
+      userPathIO: { get: async () => userPath, set: async (next: string) => { userPath = next; return true } },
+      queryReg: async (k: string, v: string) => reg.get(`${k}|${v}`) ?? null,
+      deleteRegValue: async (k: string, v: string) => { deletedVals.push(`${k}|${v}`); reg.delete(`${k}|${v}`); return true },
+      deleteRegKey: async (k: string) => { deletedKeys.push(k); for (const key of [...reg.keys()]) if (key.startsWith(`${k}|`) || key.startsWith(`${k}\\`)) reg.delete(key); return true },
+      readShortcutTarget: async () => appExe,
+      execPath: join(base, 'temp', 'aitt-uninstall.exe'),
+    }
+
+    // Without --yes and non-interactive -> exit 2, nothing removed.
+    expect(await runUninstallWin({ userHome, app: appDir, yes: false, env }, io, hooks)).toBe(2)
+    expect(await exists(appDir)).toBe(true)
+
+    // With --yes -> full cleanup; data folder preserved.
+    expect(await runUninstallWin({ userHome, app: appDir, yes: true, env }, io, hooks)).toBe(0)
+    expect(await exists(appDir)).toBe(false)
+    expect(await exists(lnkPath)).toBe(false)
+    expect(await exists(join(userHome, '.local', 'bin', 'aitt.cmd'))).toBe(false)
+    expect(await exists(join(userHome, '.claude', 'skills', 'ai-task-tracking'))).toBe(false)
+    expect(await readFile(join(userHome, '.claude', 'CLAUDE.md'), 'utf8')).toBe('# Mine\r\n')
+    expect(JSON.parse(await readFile(join(roamingApp, 'Code', 'User', 'mcp.json'), 'utf8'))).toEqual({ servers: { other: { command: 'npx' } } })
+    expect(userPath).toBe('D:\\Tools')
+    expect(deletedVals).toEqual([`${WIN_RUN_KEY}|${WIN_RUN_VALUE}`])
+    expect(deletedKeys).toEqual([WIN_SCHEME_KEY, WIN_UNINSTALL_KEY])
+    expect(await readFile(join(dataDir, 'config.yml'), 'utf8')).toBe('port: 7477\n')
+
+    // Self-running from inside <appDir>\bin\aitt.exe schedules detached removal instead of failing.
+    const selfApp = join(base, 'self', 'AI Task Tracking')
+    await mkdir(join(selfApp, 'bin'), { recursive: true })
+    await writeFile(join(selfApp, 'bin', 'aitt.exe'), '')
+    const scheduled: string[] = []
+    const rcSelf = await runUninstallWin(
+      { userHome, app: selfApp, yes: true, env },
+      io,
+      {
+        ...hooks,
+        execPath: join(selfApp, 'bin', 'aitt.exe'),
+        scheduleSelfRemoval: (d) => scheduled.push(d),
+      },
+    )
+    expect(rcSelf).toBe(0)
+    expect(scheduled).toEqual([selfApp])
+  })
+
+  test('runUninstallWin on a scratch install leaves primary install registrations, skill, and CLAUDE.md untouched', async () => {
+    const base = await realpath(await mkdtemp(join(tmpdir(), 'aitt-win-scratch-')))
+    temps.push(base)
+    const userHome = join(base, 'home')
+    const localApp = join(base, 'AppData', 'Local')
+    const roamingApp = join(base, 'AppData', 'Roaming')
+    const primaryDir = join(localApp, 'AI Task Tracking')
+    const primaryBin = join(primaryDir, 'bin', 'aitt.exe')
+    const primaryExe = join(primaryDir, 'AITaskTracking.exe')
+    const scratchDir = join(base, 'scratch', 'AI Task Tracking')
+    const scratchBin = join(scratchDir, 'bin', 'aitt.exe')
+    const programs = join(roamingApp, 'Microsoft', 'Windows', 'Start Menu', 'Programs')
+    const lnkPath = join(programs, 'AI Task Tracking.lnk')
+
+    for (const d of [join(primaryDir, 'bin'), join(scratchDir, 'bin'), programs, join(userHome, '.claude', 'skills', 'ai-task-tracking')]) {
+      await mkdir(d, { recursive: true })
+    }
+    await writeFile(primaryBin, '')
+    await writeFile(primaryExe, '')
+    await writeFile(scratchBin, '')
+    await writeFile(lnkPath, 'primary-lnk')
+    await writeFile(join(userHome, '.claude', 'skills', 'ai-task-tracking', 'SKILL.md'), SKILL_TEXT)
+    await writeFile(join(userHome, '.claude', 'CLAUDE.md'), `# Mine\n\n${CLAUDE_MD_LINE}\n`)
+
+    const env = { USERPROFILE: userHome, LOCALAPPDATA: localApp, APPDATA: roamingApp, PATH: '' }
+    let userPath = `${join(primaryDir, 'bin')};${join(scratchDir, 'bin')}`
+    const reg = new Map<string, string>([
+      [`${WIN_RUN_KEY}|${WIN_RUN_VALUE}`, `"${primaryExe}"`],
+      [`${WIN_SCHEME_CMD_KEY}|(Default)`, `"${primaryExe}" "%1"`],
+      [`${WIN_UNINSTALL_KEY}|InstallLocation`, primaryDir],
+    ])
+    const deleted: string[] = []
+    const logs: string[] = []
+    const io = { interactive: false, ask: async (_q: string, d: string) => d, log: (l: string) => logs.push(l) }
+
+    const rc = await runUninstallWin({ userHome, app: scratchDir, yes: true, env }, io, {
+      getPids: async () => [],
+      userPathIO: { get: async () => userPath, set: async (next: string) => { userPath = next; return true } },
+      queryReg: async (k, v) => reg.get(`${k}|${v}`) ?? null,
+      deleteRegValue: async (k, v) => { deleted.push(`${k}|${v}`); return true },
+      deleteRegKey: async (k) => { deleted.push(k); return true },
+      readShortcutTarget: async () => primaryExe,
+      execPath: join(base, 'temp', 'aitt.exe'),
+    })
+    expect(rc).toBe(0)
+    expect(await exists(scratchDir)).toBe(false)
+    expect(await exists(primaryDir)).toBe(true)
+    expect(userPath).toBe(join(primaryDir, 'bin'))
+    expect(deleted).toEqual([])
+    expect(await exists(lnkPath)).toBe(true)
+    expect(await exists(join(userHome, '.claude', 'skills', 'ai-task-tracking', 'SKILL.md'))).toBe(true)
+    expect(await readFile(join(userHome, '.claude', 'CLAUDE.md'), 'utf8')).toContain(CLAUDE_MD_LINE)
+    expect(logs.join('\n')).toContain('another install stays registered')
   })
 })

@@ -10,10 +10,11 @@
  * set; every other key and env var the user added stays, in place. Disconnecting removes the whole entry.
  */
 import { createHash } from 'node:crypto'
-import { existsSync } from 'node:fs'
+import { existsSync, readdirSync } from 'node:fs'
 import { lstat, mkdir, readFile, readlink, realpath, stat } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import skillText from '../../skills/ai-task-tracking/SKILL.md' with { type: 'text' }
+import { envGet } from '../shared/platform'
 import { atomicWrite } from '../store/atomic'
 import { backupFile, fileMode } from './files'
 import { isOurMcp, runsBinary } from './ours'
@@ -26,10 +27,12 @@ export interface ClientCtx {
   env: Record<string, string | undefined>
   /**
    * Where app bundles are looked for (default /Applications and ~/Applications). Tests only: the environment
-   * variable AITT_TEST_APP_SEARCH_DIRS (colon-separated) replaces the default, so a subprocess under test never sees
-   * the real /Applications. Not related to AITT_APP_DIR (where the installers put the app).
+   * variable AITT_TEST_APP_SEARCH_DIRS (colon- or semicolon-separated) replaces the default, so a subprocess under
+   * test never sees the real /Applications. Not related to AITT_APP_DIR (where the installers put the app).
    */
   appDirs?: string[]
+  /** Override host platform (defaults to process.platform; injectable for cross-platform unit tests). */
+  platform?: NodeJS.Platform
 }
 type Format = 'toml' | 'mcpServers' | 'servers'
 
@@ -37,8 +40,10 @@ interface ClientSpec {
   label: string
   /** Command-line tool name, when the tool has one. */
   cli?: string
-  /** App bundle name, when the tool is a desktop app. */
+  /** App bundle name on macOS, when the tool is a desktop app. */
   app?: string
+  /** Relative executable path inside an app search folder on Windows. */
+  winApp?: string[]
   /** The tool's user config folder; its presence (with the app) means the tool has been used. */
   dir(c: ClientCtx): string
   file: string
@@ -57,33 +62,97 @@ interface ClientSpec {
   detect?(c: ClientCtx, appDirs: string[]): boolean
 }
 
-const appSupport = (c: ClientCtx, name: string) => join(c.userHome, 'Library', 'Application Support', name)
+const platformOf = (c: ClientCtx): NodeJS.Platform => c.platform ?? process.platform
+const isWin = (c: ClientCtx) => platformOf(c) === 'win32'
+const localAppData = (c: ClientCtx) => envGet(c.env, 'LOCALAPPDATA', 'win32') || join(c.userHome, 'AppData', 'Local')
+const roamingAppData = (c: ClientCtx) => envGet(c.env, 'APPDATA', 'win32') || join(c.userHome, 'AppData', 'Roaming')
+const programFiles = (c: ClientCtx) => [
+  envGet(c.env, 'ProgramFiles', 'win32'),
+  envGet(c.env, 'ProgramFiles(x86)', 'win32'),
+].filter((d): d is string => !!d)
+
+const appSupport = (c: ClientCtx, name: string) =>
+  isWin(c) ? join(roamingAppData(c), name) : join(c.userHome, 'Library', 'Application Support', name)
+
+function msixPackages(c: ClientCtx, prefix: string): string[] {
+  const pkgRoot = join(localAppData(c), 'Packages')
+  try {
+    const low = prefix.toLowerCase()
+    return readdirSync(pkgRoot).filter((n) => n.toLowerCase().startsWith(low)).sort().map((n) => join(pkgRoot, n))
+  } catch {
+    return []
+  }
+}
+
+function claudeDesktopDir(c: ClientCtx): string {
+  const classic = appSupport(c, 'Claude')
+  if (!isWin(c)) return classic
+  if (existsSync(join(classic, 'claude_desktop_config.json'))) return classic
+  const pkgs = msixPackages(c, 'Claude_')
+  for (const pkg of pkgs) {
+    const msixDir = join(pkg, 'LocalCache', 'Roaming', 'Claude')
+    if (existsSync(join(msixDir, 'claude_desktop_config.json'))) return msixDir
+  }
+  if (existsSync(classic)) return classic
+  for (const pkg of pkgs) {
+    const msixDir = join(pkg, 'LocalCache', 'Roaming', 'Claude')
+    if (existsSync(msixDir)) return msixDir
+  }
+  return classic
+}
+
+function hasCli(cli: string, c: ClientCtx): boolean {
+  const platform = platformOf(c)
+  const pathVal = envGet(c.env, 'PATH', platform) ?? ''
+  if (!pathVal) return false
+  if (platform === process.platform) return !!Bun.which(cli, { PATH: pathVal })
+  if (platform === 'win32') {
+    const dirs = pathVal.split(';').map((d) => d.trim().replace(/^"(.*)"$/, '$1')).filter(Boolean)
+    return dirs.some((d) => ['.exe', '.cmd', '.bat', ''].some((ext) => existsSync(join(d, `${cli}${ext}`))))
+  }
+  return !!Bun.which(cli, { PATH: pathVal })
+}
+
+function defaultAppDirs(c: ClientCtx): string[] {
+  if (!isWin(c)) return ['/Applications', join(c.userHome, 'Applications')]
+  const local = localAppData(c)
+  return [join(local, 'Programs'), local, ...programFiles(c)]
+}
 
 const CODEX: ClientSpec = {
-  label: 'Codex CLI', cli: 'codex', app: 'Codex.app', dir: (c) => c.env.CODEX_HOME || join(c.userHome, '.codex'),
+  label: 'Codex CLI', cli: 'codex', app: 'Codex.app',
+  dir: (c) => envGet(c.env, 'CODEX_HOME', platformOf(c)) || join(c.userHome, '.codex'),
   file: 'config.toml', format: 'toml', guidance: 'AGENTS.md', docs: 'https://learn.chatgpt.com/docs/extend/mcp?surface=cli',
+  detect: (c, appDirs) => {
+    if (hasCli('codex', c)) return true
+    if (isWin(c)) return existsSync(CODEX.dir(c)) || existsSync(join(c.userHome, '.codex'))
+    return appDirs.some((d) => existsSync(join(d, 'Codex.app'))) && existsSync(CODEX.dir(c))
+  },
 }
 
 export const CLIENTS: Record<ClientId, ClientSpec> = {
   codex: CODEX,
-  // ChatGPT desktop runs MCP servers through its bundled Codex agent, which reads ~/.codex/config.toml. Always that
-  // path: a GUI app doesn't see a shell's $CODEX_HOME (when that is set elsewhere, codex and chatgpt are two files).
+  // ChatGPT desktop runs MCP servers through its bundled Codex agent, which reads ~/.codex/config.toml.
   chatgpt: {
     ...CODEX, label: 'ChatGPT desktop', cli: undefined, app: 'ChatGPT.app', sharesWith: 'codex', dir: (c) => join(c.userHome, '.codex'),
-    detect: (c, appDirs) => appDirs.some((d) => existsSync(join(d, 'ChatGPT.app'))) || existsSync(appSupport(c, 'com.openai.chat')),
+    detect: (c, appDirs) => isWin(c)
+      ? msixPackages(c, 'OpenAI.ChatGPT-Desktop_').length > 0
+      : appDirs.some((d) => existsSync(join(d, 'ChatGPT.app'))) || existsSync(appSupport(c, 'com.openai.chat')),
   },
   cursor: {
-    label: 'Cursor', cli: 'cursor', app: 'Cursor.app', dir: (c) => join(c.userHome, '.cursor'),
+    label: 'Cursor', cli: 'cursor', app: 'Cursor.app', winApp: ['cursor', 'Cursor.exe'], dir: (c) => join(c.userHome, '.cursor'),
     file: 'mcp.json', format: 'mcpServers', stdioType: true, docs: 'https://cursor.com/docs/context/mcp',
     instructionsHint: 'Cursor keeps user rules in its settings, not a file: per repo, run aitt guidance --cursor > .cursor/rules/ai-task-tracking.mdc',
   },
   vscode: {
-    label: 'VS Code (Copilot agent mode)', cli: 'code', app: 'Visual Studio Code.app', dir: (c) => appSupport(c, join('Code', 'User')),
+    label: 'VS Code (Copilot agent mode)', cli: 'code', app: 'Visual Studio Code.app', winApp: ['Microsoft VS Code', 'Code.exe'],
+    dir: (c) => appSupport(c, join('Code', 'User')),
     file: 'mcp.json', format: 'servers', stdioType: true, docs: 'https://code.visualstudio.com/docs/agents/reference/mcp-configuration',
     instructionsHint: 'per repo, add the output of aitt guidance to .github/copilot-instructions.md',
   },
   windsurf: {
-    label: 'Windsurf', cli: 'windsurf', app: 'Windsurf.app', dir: (c) => join(c.userHome, '.codeium', 'windsurf'),
+    label: 'Windsurf', cli: 'windsurf', app: 'Windsurf.app', winApp: ['Windsurf', 'Windsurf.exe'],
+    dir: (c) => join(c.userHome, '.codeium', 'windsurf'),
     file: 'mcp_config.json', format: 'mcpServers', docs: 'https://docs.windsurf.com/windsurf/cascade/mcp',
     instructionsHint: 'add the output of aitt guidance to your Windsurf rules',
   },
@@ -92,9 +161,16 @@ export const CLIENTS: Record<ClientId, ClientSpec> = {
     file: 'settings.json', format: 'mcpServers', guidance: 'GEMINI.md', docs: 'https://geminicli.com/docs/tools/mcp-server/',
   },
   'claude-desktop': {
-    label: 'Claude Desktop', app: 'Claude.app', dir: (c) => appSupport(c, 'Claude'),
+    label: 'Claude Desktop', app: 'Claude.app', winApp: ['AnthropicClaude', 'claude.exe'], dir: claudeDesktopDir,
     file: 'claude_desktop_config.json', format: 'mcpServers', docs: 'https://modelcontextprotocol.io/docs/develop/connect-local-servers',
     instructionsHint: 'add the output of aitt guidance to a Claude project\'s instructions',
+    detect: (c, appDirs) => {
+      if (!existsSync(claudeDesktopDir(c))) return false
+      if (isWin(c)) {
+        return appDirs.some((d) => existsSync(join(d, 'AnthropicClaude', 'claude.exe'))) || msixPackages(c, 'Claude_').length > 0
+      }
+      return appDirs.some((d) => existsSync(join(d, 'Claude.app')))
+    },
   },
 }
 export const CLIENT_IDS = Object.keys(CLIENTS) as ClientId[]
@@ -102,15 +178,16 @@ export const CLIENT_IDS = Object.keys(CLIENTS) as ClientId[]
 export const configPath = (id: ClientId, c: ClientCtx) => join(CLIENTS[id].dir(c), CLIENTS[id].file)
 export const guidancePath = (id: ClientId, c: ClientCtx) => (CLIENTS[id].guidance ? join(CLIENTS[id].dir(c), CLIENTS[id].guidance!) : undefined)
 
-/**
- * Installed: its CLI is on PATH, or its app bundle exists and its config folder does (the app has been run).
- * ChatGPT desktop: its app bundle or its Application Support folder.
- */
+/** Installed: its CLI is on PATH, or its app exists and its config folder does (the app has been run). */
 export function detectClient(id: ClientId, c: ClientCtx): boolean {
   const spec = CLIENTS[id]
-  const dirs = c.appDirs ?? c.env.AITT_TEST_APP_SEARCH_DIRS?.split(':').filter(Boolean) ?? ['/Applications', join(c.userHome, 'Applications')]
+  const platform = platformOf(c)
+  const delim = platform === 'win32' ? ';' : ':'
+  const testDirs = envGet(c.env, 'AITT_TEST_APP_SEARCH_DIRS', platform)
+  const dirs = c.appDirs ?? (testDirs !== undefined ? testDirs.split(delim).filter(Boolean) : defaultAppDirs(c))
   if (spec.detect) return spec.detect(c, dirs)
-  if (spec.cli && Bun.which(spec.cli, { PATH: c.env.PATH ?? '' })) return true
+  if (spec.cli && hasCli(spec.cli, c)) return true
+  if (isWin(c)) return !!spec.winApp && dirs.some((d) => existsSync(join(d, ...spec.winApp!))) && existsSync(spec.dir(c))
   return !!spec.app && dirs.some((d) => existsSync(join(d, spec.app!))) && existsSync(spec.dir(c))
 }
 
@@ -124,9 +201,9 @@ export function agentGuidance(): string {
   if (!section) throw new Error('skills/ai-task-tracking/SKILL.md lost its aitt:guidance markers')
   return `## Issue tracking: AI Task Tracking
 
-Track your work as issues in AI Task Tracking, the local tracker on this Mac, with the \`${SERVER}\` MCP tools.
+Track your work as issues in AI Task Tracking, the local tracker on this computer, with the \`${SERVER}\` MCP tools.
 Its rules also arrive as the MCP server's instructions; where they differ from this, they win. If a tool says
-"AI Task Tracking isn't running", ask the user to open it from the menu bar; if it "didn't reply", check with
+"AI Task Tracking isn't running", ask the user to open it from the menu bar or system tray; if it "didn't reply", check with
 get_issue before retrying.
 
 ${section}
@@ -177,8 +254,8 @@ const ours = (v: unknown) => isOurMcp(asMcp(v))
 /** Which entries an edit may replace or remove: by default any of ours; uninstall narrows it to one app's binary. */
 interface Owns { server(v: unknown): boolean }
 const ANY_OF_OURS: Owns = { server: ours }
-const onlyBinaries = (binaries: string[]): Owns => ({
-  server: (v) => ours(v) && runsBinary(asMcp(v).command, binaries),
+const onlyBinaries = (binaries: string[], platform: NodeJS.Platform): Owns => ({
+  server: (v) => ours(v) && runsBinary(asMcp(v).command, binaries, platform),
 })
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 /** Equal content, key order aside (a TOML edit may add a key in a different spot than a JS spread would). */
@@ -446,7 +523,7 @@ export const connectClient = (id: ClientId, c: ClientCtx, t: Target) => apply(id
  * entry of ours remains.
  */
 export const disconnectClient = (id: ClientId, c: ClientCtx, binaries?: string[]) =>
-  apply(id, c, undefined, binaries ? onlyBinaries(binaries) : ANY_OF_OURS)
+  apply(id, c, undefined, binaries ? onlyBinaries(binaries, platformOf(c)) : ANY_OF_OURS)
 
 export const UNSUPPORTED_STATUS = "can't update automatically (unsupported layout)"
 /**

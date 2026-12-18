@@ -8,17 +8,18 @@
  */
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { lstat, mkdir, readdir, readFile, readlink, realpath, rm, symlink, unlink, writeFile } from 'node:fs/promises'
-import { basename, dirname, join, resolve } from 'node:path'
+import { lstat, mkdir, readdir, readFile, readlink, realpath, rm, rmdir, symlink, unlink, writeFile } from 'node:fs/promises'
+import { basename, dirname, join, posix, resolve, win32 } from 'node:path'
 import { redact } from '../engine/git'
 import { Store } from '../engine/store'
 import { atomicWrite } from '../store/atomic'
 import { initFolder, SETUP_LOCK } from '../store/metaFiles'
 import { aittEnv, DEFAULT_HOME_DIR } from '../shared/env'
+import { envGet, pathEquals } from '../shared/platform'
 import skillText from '../../skills/ai-task-tracking/SKILL.md' with { type: 'text' }
 import { CLIENT_IDS, CLIENTS, clientStatus, configPath, connectClient, detectClient, type ClientId } from './clients'
-import { backupFile, fileMode } from './files'
-import { isOurMcp, type McpEntry } from './ours'
+import { backupFile, backupName, fileMode } from './files'
+import { isOurMcp, OUR_BUNDLE_BINARY, type McpEntry } from './ours'
 export { isOurMcp, OUR_BUNDLE_BINARY, type McpEntry } from './ours'
 
 export { SETUP_LOCK }
@@ -38,8 +39,9 @@ export class SetupInterrupted extends Error {
   constructor() { super('setup interrupted') }
 }
 
-/** Single-quote for a POSIX shell (same as FirstRun.shellQuote in the app). */
-export const shellQuote = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`
+/** Single-quote for PowerShell on Windows or POSIX shell elsewhere. */
+export const shellQuote = (s: string, platform: NodeJS.Platform = process.platform) =>
+  platform === 'win32' ? `'${s.replaceAll("'", "''")}'` : `'${s.replaceAll("'", `'\\''`)}'`
 const stamp = () => new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z')
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex')
 
@@ -70,6 +72,10 @@ export interface SetupOptions {
   /** The compiled aitt binary to register and link (default: this executable when compiled). */
   binary?: string
   env: Record<string, string | undefined>
+  /** Override host platform (defaults to process.platform; injectable for tests). */
+  platform?: NodeJS.Platform
+  /** Override Windows User PATH read/write (tests only). */
+  userPathIO?: WinUserPathIO
 }
 
 export const SETUP_USAGE = `Usage: aitt setup [options]
@@ -155,17 +161,48 @@ function isAlive(pid: number): boolean {
   try { process.kill(pid, 0); return true } catch (e) { return (e as { code?: string }).code === 'EPERM' }
 }
 
-export const which = (cmd: string, env: SetupOptions['env']) => Bun.which(cmd, { PATH: env.PATH ?? '' })
+export const which = (cmd: string, env: SetupOptions['env']) => {
+  const pathVal = envGet(env, 'PATH') ?? ''
+  return pathVal ? Bun.which(cmd, { PATH: pathVal }) : null
+}
 const yesNo = (answer: string) => /^y(es)?$/i.test(answer.trim())
-export const tilde = (p: string, userHome: string) => (p === userHome || p.startsWith(`${userHome}/`) ? `~${p.slice(userHome.length)}` : p)
-const expand = (p: string, userHome: string) => resolve(p === '~' ? userHome : p.startsWith('~/') ? join(userHome, p.slice(2)) : p)
 
-/** 'tracker' (has config.yml), 'empty' (missing, or only our lock / .DS_Store), else 'other'. */
+export function tilde(p: string, userHome: string, platform: NodeJS.Platform = process.platform): string {
+  const home = userHome.replace(/[\\/]+$/, '')
+  if (!home) return p
+  if (platform === 'win32') {
+    const pNorm = p.replaceAll('/', '\\').toLowerCase()
+    const hNorm = home.replaceAll('/', '\\').toLowerCase()
+    if (pNorm === hNorm) return '~'
+    if (pNorm.startsWith(`${hNorm}\\`)) return `~${p.slice(home.length)}`
+    return p
+  }
+  return p === home || p.startsWith(`${home}/`) ? `~${p.slice(home.length)}` : p
+}
+
+export function expand(p: string, userHome: string, platform: NodeJS.Platform = process.platform): string {
+  const ops = platform === 'win32' ? win32 : posix
+  if (p === '~') return ops.resolve(userHome)
+  if (p.startsWith('~/') || p.startsWith('~\\')) return ops.resolve(ops.join(userHome, p.slice(2)))
+  return ops.resolve(p)
+}
+
+export function replaceHome(s: string, userHome: string, platform: NodeJS.Platform = process.platform): string {
+  const home = userHome.replace(/[\\/]+$/, '')
+  if (!home) return s
+  if (platform !== 'win32') return s.replaceAll(`${home}/`, '~/')
+  const esc = home.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return s.replace(new RegExp(`${esc}([\\\\/])`, 'gi'), '~$1')
+}
+
+const IGNORED_EMPTY = new Set(['.ds_store', '.tracker', 'desktop.ini', 'thumbs.db'])
+
+/** 'tracker' (has config.yml), 'empty' (missing, or only OS metadata / our lock), else 'other'. */
 async function folderKind(home: string): Promise<'tracker' | 'empty' | 'other'> {
   if (existsSync(join(home, 'config.yml'))) return 'tracker'
   const entries = await readdir(home).catch(() => null)
   if (entries === null) return 'empty'
-  return entries.every((e) => e === '.DS_Store' || e === '.tracker') ? 'empty' : 'other'
+  return entries.every((e) => IGNORED_EMPTY.has(e.toLowerCase())) ? 'empty' : 'other'
 }
 
 async function projectNames(home: string): Promise<string[]> {
@@ -177,7 +214,18 @@ async function projectNames(home: string): Promise<string[]> {
 async function findBinary(opts: SetupOptions): Promise<string | undefined> {
   if (opts.binary) return resolve(opts.binary)
   const self = process.execPath
-  if (!/^bun(-debug)?$/.test(basename(self))) return realpath(self).catch(() => self)
+  if (!/^bun(-debug)?(\.exe)?$/i.test(basename(self))) return realpath(self).catch(() => self)
+  const isWin = (opts.platform ?? process.platform) === 'win32'
+  if (isWin) {
+    const local = envGet(opts.env, 'LOCALAPPDATA', 'win32') || join(opts.userHome, 'AppData', 'Local')
+    for (const p of [
+      join(local, 'AI Task Tracking', 'bin', 'aitt.exe'),
+      join(local, 'Programs', 'AI Task Tracking', 'bin', 'aitt.exe'),
+    ]) {
+      if (existsSync(p)) return p
+    }
+    return undefined
+  }
   for (const dir of [join(opts.userHome, 'Applications'), '/Applications']) {
     const p = join(dir, APP_NAME, 'Contents', 'Resources', 'aitt')
     if (existsSync(p)) return p
@@ -263,7 +311,9 @@ export async function runSetup(opts: SetupOptions, io: SetupIO): Promise<number>
     return 1
   }
 
-  io.log('\nDone. Open AI Task Tracking from the menu bar (or `open -a "AI Task Tracking"`), and restart Claude Code sessions to pick up the tools.')
+  io.log((opts.platform ?? process.platform) === 'win32'
+    ? '\nDone. Open AI Task Tracking from the Start Menu or system tray, and restart Claude Code sessions to pick up the tools.'
+    : '\nDone. Open AI Task Tracking from the menu bar (or `open -a "AI Task Tracking"`), and restart Claude Code sessions to pick up the tools.')
   return 0
 }
 
@@ -281,7 +331,10 @@ async function setupBackup(home: string, opts: SetupOptions, io: SetupIO, ask: A
   const want = opts.backup === false ? false : opts.backup ? true : await confirm('Back up to a private GitHub repo?', false, undefined)
   if (!want) { io.log('• No backup (run aitt setup again to add one)'); return 0 }
   if (!which('gh', env)) {
-    io.log('✗ Backup needs the GitHub CLI: brew install gh && gh auth login, then run aitt setup again.')
+    const hint = (opts.platform ?? process.platform) === 'win32'
+      ? 'winget install GitHub.cli && gh auth login'
+      : 'brew install gh && gh auth login'
+    io.log(`✗ Backup needs the GitHub CLI: ${hint}, then run aitt setup again.`)
     return opts.backup ? 1 : 0
   }
   if ((await run(['gh', 'auth', 'status', '--hostname', 'github.com'], env)).code !== 0) {
@@ -316,19 +369,134 @@ async function setupBackup(home: string, opts: SetupOptions, io: SetupIO, ask: A
   }
   const created = await run(['gh', 'repo', 'create', repo, '--private', '--source', home, '--remote', 'origin', '--push'], env, home)
   if (created.code !== 0) {
-    io.log(`✗ gh repo create ${repo} failed: ${(created.err || created.out).split('\n')[0]}`)
+    io.log(`✗ gh repo create ${repo} failed: ${(created.err || created.out).split(/\r?\n/)[0]}`)
     return 1
   }
   io.log(`✓ Backup: private repo ${repo} (AI Task Tracking pushes to it automatically)`)
   return 0
 }
 
-/** The app bundle this product ships as; a link into one is ours to update. */
-export const OUR_BUNDLE = /\/AI Task Tracking\.app\//
+/** The app bundle or Windows install this product ships as; a link into one is ours to update. */
+export const OUR_BUNDLE = /\/AI Task Tracking\.app\/|[\\/]AI Task Tracking[\\/]/i
+
+export interface WinUserPathIO {
+  get(): Promise<string | null>
+  set(next: string): Promise<boolean>
+}
+
+export function powershellExe(env: Record<string, string | undefined> = process.env): string {
+  const sysRoot = envGet(env, 'SYSTEMROOT', 'win32')
+  return sysRoot ? win32.join(sysRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe') : 'powershell.exe'
+}
+
+function normWinPathEntry(entry: string): string {
+  let s = entry.trim().replace(/^"(.*)"$/, '$1').trim().replaceAll('/', '\\')
+  if (!/^[A-Za-z]:\\$/.test(s)) s = s.replace(/\\+$/, '')
+  return s.toLowerCase()
+}
+
+/** Append `dir` to a semicolon-separated Windows PATH if not already present. */
+export function addWinPathEntry(currentPath: string, dir: string): { next: string; changed: boolean } {
+  const entries = currentPath.split(';').map((e) => e.trim()).filter(Boolean)
+  const want = normWinPathEntry(dir)
+  if (entries.some((e) => normWinPathEntry(e) === want)) return { next: entries.join(';'), changed: false }
+  return { next: [...entries, dir].join(';'), changed: true }
+}
+
+/** Remove `dir` from a semicolon-separated Windows PATH (case- and separator-insensitive). */
+export function removeWinPathEntry(currentPath: string, dir: string): { next: string; changed: boolean } {
+  const entries = currentPath.split(';').map((e) => e.trim()).filter(Boolean)
+  const want = normWinPathEntry(dir)
+  const kept = entries.filter((e) => normWinPathEntry(e) !== want)
+  return { next: kept.join(';'), changed: kept.length !== entries.length }
+}
+
+/** Read and write HKCU\Environment\Path via .NET Environment API (broadcasts WM_SETTINGCHANGE). */
+export function winUserPathIO(env: Record<string, string | undefined>): WinUserPathIO {
+  const ps = powershellExe(env)
+  return {
+    get: async () => {
+      const r = await run(
+        [ps, '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command',
+          "[Environment]::GetEnvironmentVariable('Path', 'User')"],
+        env,
+      )
+      return r.code === 0 ? r.out : null
+    },
+    set: async (next: string) => {
+      const r = await run(
+        [ps, '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command',
+          "[Environment]::SetEnvironmentVariable('Path', [string]$env:AITT_NEW_USER_PATH, 'User')"],
+        { ...env, AITT_NEW_USER_PATH: next },
+      )
+      return r.code === 0
+    },
+  }
+}
+
+/** Contents of a Windows `.cmd` shim forwarding all arguments to `binary`. */
+export const cmdShimContent = (binary: string) => `@"${binary.replaceAll('%', '%%')}" %*\r\n`
+
+/** Extract the target binary from a `.cmd` shim written by `cmdShimContent`, or null. */
+export function parseCmdShimTarget(text: string): string | null {
+  const m = /^@"([^"\r\n]+)"\s+%\*\s*$/m.exec(text.trim())
+  return m ? m[1]!.replaceAll('%%', '%') : null
+}
+
+async function linkBinaryWin(binary: string, opts: SetupOptions, io: SetupIO, confirm: Confirm): Promise<void> {
+  const platform: NodeJS.Platform = 'win32'
+  const pathIO = opts.userPathIO ?? winUserPathIO(opts.env)
+  if (OUR_BUNDLE_BINARY.test(binary)) {
+    const binDir = dirname(binary)
+    const shown = tilde(binDir, opts.userHome, platform)
+    const cur = await pathIO.get()
+    if (cur !== null) {
+      const { next, changed } = addWinPathEntry(cur, binDir)
+      if (!changed) { io.log(`✓ aitt on PATH: ${shown}`); return }
+      if (!(await confirm(`Add ${shown} to your User PATH?`, true, opts.link))) return
+      if (await pathIO.set(next)) {
+        io.log(`✓ Added ${shown} to User PATH (open a new terminal to use aitt)`)
+        return
+      }
+    }
+    io.log(`• Could not update User PATH automatically. Add ${shown} in PowerShell:`)
+    io.log(`    [Environment]::SetEnvironmentVariable('Path', ([Environment]::GetEnvironmentVariable('Path', 'User') + ';' + ${shellQuote(binDir, platform)}).Trim(';'), 'User')`)
+    return
+  }
+  const binDir = join(opts.userHome, '.local', 'bin')
+  const shim = join(binDir, 'aitt.cmd')
+  const shown = tilde(shim, opts.userHome, platform)
+  const existing = await readFile(shim, 'utf8').catch(() => null)
+  if (existing !== null) {
+    const to = parseCmdShimTarget(existing)
+    if (to && pathEquals(to, binary, platform)) {
+      io.log(`✓ aitt on PATH: ${shown}`)
+    } else if (to === null || (existsSync(to) && !OUR_BUNDLE_BINARY.test(to))) {
+      io.log(`• ${shown} exists and isn't a shim for this app; left alone. Remove it and run setup again to update.`)
+      return
+    } else {
+      if (!(await confirm(`Update ${shown} → ${binary}?`, true, opts.link))) return
+      await mkdir(binDir, { recursive: true })
+      await atomicWrite(shim, cmdShimContent(binary))
+      io.log(`✓ Updated ${shown} → ${binary}`)
+    }
+  } else {
+    if (!(await confirm(`Create ${shown} → ${binary}?`, true, opts.link))) return
+    await mkdir(binDir, { recursive: true })
+    await atomicWrite(shim, cmdShimContent(binary))
+    io.log(`✓ Created ${shown} → ${binary}`)
+  }
+  const curPath = envGet(opts.env, 'PATH', platform) ?? ''
+  if (addWinPathEntry(curPath, binDir).changed) {
+    io.log(`  ${tilde(binDir, opts.userHome, platform)} is not on your PATH. Add it to your User PATH in PowerShell, then open a new terminal:`)
+    io.log(`    [Environment]::SetEnvironmentVariable('Path', ([Environment]::GetEnvironmentVariable('Path', 'User') + ';' + ${shellQuote(binDir, platform)}).Trim(';'), 'User')`)
+  }
+}
 
 async function linkBinary(binary: string | undefined, opts: SetupOptions, io: SetupIO, confirm: Confirm): Promise<void> {
   if (opts.link === false) return
   if (!binary) { if (opts.link) io.log('• Not linking aitt: no app binary found (pass --binary).'); return }
+  if ((opts.platform ?? process.platform) === 'win32') { await linkBinaryWin(binary, opts, io, confirm); return }
   const binDir = join(opts.userHome, '.local', 'bin')
   const target = join(binDir, 'aitt')
   const shown = tilde(target, opts.userHome)
@@ -362,7 +530,7 @@ export function parseMcpGet(out: string): McpEntry {
   const scopeText = field('Scope')
   const scope = /^user/i.test(scopeText) ? 'user' : /^project/i.test(scopeText) ? 'project' : /^local/i.test(scopeText) ? 'local' : 'unknown'
   const env: string[] = []
-  const lines = out.split('\n')
+  const lines = out.split(/\r?\n/)
   const at = lines.findIndex((l) => /^\s*Environment:\s*$/.test(l))
   if (at >= 0) {
     for (const l of lines.slice(at + 1)) {
@@ -382,7 +550,9 @@ export async function mcpEntry(name: string, env: SetupOptions['env']): Promise<
 async function registerMcp(home: string, binary: string | undefined, opts: SetupOptions, io: SetupIO, confirm: Confirm): Promise<void> {
   if (opts.mcp === false) return
   const { env } = opts
-  const manual = `claude mcp add -s user ${MCP_NAME} -e ${shellQuote(`AITT_HOME=${home}`)} -- ${shellQuote(binary ?? '<app>/Contents/Resources/aitt')} mcp`
+  const platform = opts.platform ?? process.platform
+  const fallbackBin = platform === 'win32' ? '<install-dir>\\bin\\aitt.exe' : '<app>/Contents/Resources/aitt'
+  const manual = `claude mcp add -s user ${MCP_NAME} -e ${shellQuote(`AITT_HOME=${home}`, platform)} -- ${shellQuote(binary ?? fallbackBin, platform)} mcp`
   if (!which('claude', env)) {
     io.log(`• Claude Code (claude) not found. After installing it, register AI Task Tracking with:\n    ${manual}`)
     return
@@ -394,7 +564,7 @@ async function registerMcp(home: string, binary: string | undefined, opts: Setup
     io.log(`• Claude Code already has an MCP server named "${MCP_NAME}" that isn't this app; left alone.\n  Remove it, then run:\n    ${manual}`)
     return
   }
-  const current = existing && existing.command === binary && existing.args === 'mcp' && existing.env.length === 1 && existing.env[0] === `AITT_HOME=${home}`
+  const current = existing && pathEquals(existing.command, binary, platform) && existing.args === 'mcp' && existing.env.length === 1 && existing.env[0] === `AITT_HOME=${home}`
   if (current) {
     io.log(`✓ Claude Code MCP server "${MCP_NAME}" (user scope)`)
   } else {
@@ -402,7 +572,7 @@ async function registerMcp(home: string, binary: string | undefined, opts: Setup
     if (existing && existing.scope === 'user') await run(['claude', 'mcp', 'remove', '-s', 'user', MCP_NAME], env)
     const r = await run(['claude', 'mcp', 'add', '-s', 'user', MCP_NAME, '-e', `AITT_HOME=${home}`, '--', binary, 'mcp'], env)
     if (r.code !== 0) {
-      io.log(`✗ claude mcp add failed: ${(r.err || r.out).split('\n')[0]}\n  Nothing else was changed. Run it yourself:\n    ${manual}`)
+      io.log(`✗ claude mcp add failed: ${(r.err || r.out).split(/\r?\n/)[0]}\n  Nothing else was changed. Run it yourself:\n    ${manual}`)
       return
     }
     io.log(`✓ Claude Code MCP server "${MCP_NAME}" → AI Task Tracking (user scope)`)
@@ -414,8 +584,9 @@ async function registerMcp(home: string, binary: string | undefined, opts: Setup
 /** Connect the chosen tools. A failure is reported per tool and doesn't stop the others; false if any failed. */
 async function connectAgentTools(home: string, binary: string | undefined, opts: SetupOptions, io: SetupIO): Promise<boolean> {
   if (opts.connect === false) return true
-  const ctx = { userHome: opts.userHome, env: opts.env, ...(opts.appDirs ? { appDirs: opts.appDirs } : {}) }
-  const show = (s: string) => s.replaceAll(`${opts.userHome}/`, '~/')
+  const platform = opts.platform ?? process.platform
+  const ctx = { userHome: opts.userHome, env: opts.env, ...(opts.appDirs ? { appDirs: opts.appDirs } : {}), ...(opts.platform ? { platform: opts.platform } : {}) }
+  const show = (s: string) => replaceHome(s, opts.userHome, platform)
   const detected = CLIENT_IDS.filter((id) => detectClient(id, ctx))
   if (opts.connect === undefined && !detected.length) return true
   if (!binary) { io.log('• Not connecting other agent tools: no app binary found (pass --binary).'); return true }
@@ -428,7 +599,7 @@ async function connectAgentTools(home: string, binary: string | undefined, opts:
   }
   for (const id of CLIENT_IDS) {
     const other = CLIENTS[id].sharesWith
-    if (other && configPath(id, ctx) === configPath(other, ctx) && (detected.includes(id) || opts.connect?.includes(id))) {
+    if (other && pathEquals(configPath(id, ctx), configPath(other, ctx), platform) && (detected.includes(id) || opts.connect?.includes(id))) {
       io.log(`  ${CLIENTS[id].label} shares ${show(configPath(id, ctx))} with ${CLIENTS[other].label}: connecting one connects both.`)
     }
   }
@@ -443,8 +614,9 @@ async function connectAgentTools(home: string, binary: string | undefined, opts:
   let ok = true
   const written = new Set<string>() // tools that share a config file (Codex, ChatGPT desktop) write it once
   for (const id of chosen) {
-    if (written.has(configPath(id, ctx))) continue
-    written.add(configPath(id, ctx))
+    const cfgKey = platform === 'win32' ? configPath(id, ctx).toLowerCase() : configPath(id, ctx)
+    if (written.has(cfgKey)) continue
+    written.add(cfgKey)
     let r: Awaited<ReturnType<typeof connectClient>>
     try {
       r = await connectClient(id, ctx, target)
@@ -515,8 +687,49 @@ async function addClaudeMdLine(opts: SetupOptions, io: SetupIO, confirm: Confirm
     await backupFile(file, bak, (await fileMode(file)) ?? 0o600)
     io.log(`  Backed up ${shown} to ${tilde(bak, opts.userHome)}`)
   }
-  await atomicWrite(file, `${cur}${cur && !cur.endsWith('\n') ? '\n' : ''}${cur ? '\n' : ''}${CLAUDE_MD_LINE}\n`, await fileMode(file))
+  const eol = cur.includes('\r\n') ? '\r\n' : '\n'
+  await atomicWrite(file, `${cur}${cur && !cur.endsWith('\n') ? eol : ''}${cur ? eol : ''}${CLAUDE_MD_LINE}${eol}`, await fileMode(file))
   io.log(`✓ Added the AI Task Tracking line to ${shown}`)
+}
+
+/** Remove the shipped agent skill directory unless the user edited SKILL.md. */
+export async function removeAgentSkill(userHome: string, io: SetupIO, platform: NodeJS.Platform = process.platform): Promise<void> {
+  const show = (p: string) => tilde(p, userHome, platform)
+  const dir = join(userHome, '.claude', 'skills', 'ai-task-tracking')
+  const st = await lstat(dir).catch(() => null)
+  if (!st) return
+  if (!st.isDirectory()) { io.log(`• ${show(dir)} is not a folder; left alone.`); return }
+  const text = await readFile(join(dir, 'SKILL.md'), 'utf8').catch(() => null)
+  const shipped = (await readFile(join(dir, SKILL_MARKER), 'utf8').catch(() => '')).trim()
+  if (text !== null && text !== SKILL_TEXT && sha256(text) !== shipped) {
+    io.log(`• ${show(join(dir, 'SKILL.md'))} was changed after it was installed; left alone (delete it yourself if you don't need it).`)
+    return
+  }
+  await rm(join(dir, 'SKILL.md'), { force: true })
+  await rm(join(dir, SKILL_MARKER), { force: true })
+  const rest = await readdir(dir)
+  if (rest.length) io.log(`✓ Removed the agent skill; ${show(dir)} still holds your files (${rest.join(', ')})`)
+  else { await rmdir(dir); io.log(`✓ Removed the agent skill (${show(dir)})`) }
+}
+
+/** Remove the exact CLAUDE.md line setup adds, following symlinks and keeping a backup. */
+export async function removeClaudeMdLine(userHome: string, io: SetupIO, platform: NodeJS.Platform = process.platform): Promise<void> {
+  const path = join(userHome, '.claude', 'CLAUDE.md')
+  const file = await realpath(path).catch(() => null)
+  if (file === null) return
+  const cur = await readFile(file, 'utf8')
+  const eol = cur.includes('\r\n') ? '\r\n' : '\n'
+  const lines = cur.split(/\r?\n/)
+  const at = lines.indexOf(CLAUDE_MD_LINE)
+  if (at < 0) return
+  // Setup added a blank line before ours; take it out with the line.
+  const from = at > 0 && lines[at - 1] === '' ? at - 1 : at
+  const next = [...lines.slice(0, from), ...lines.slice(at + 1)].join(eol)
+  const mode = (await fileMode(file)) ?? 0o600
+  const bak = backupName(file)
+  await backupFile(file, bak, mode)
+  await atomicWrite(file, next, mode)
+  io.log(`✓ Removed the AI Task Tracking line from ${tilde(path, userHome, platform)} (backup: ${tilde(bak, userHome, platform)})`)
 }
 
 // ---------- terminal IO ----------
