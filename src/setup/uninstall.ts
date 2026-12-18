@@ -259,12 +259,12 @@ export async function runUninstall(opts: UninstallOptions, io: SetupIO): Promise
 }
 
 export const UNINSTALL_USAGE = `Usage: aitt uninstall [--yes] [--app <path>]
-Removes AI Task Tracking from this Mac: the app, its login item, and the MCP entries and ~/.local/bin/aitt link that
-run this app; the agent skill and the CLAUDE.md line too, unless another install stays registered. Your data folder
+Removes AI Task Tracking from this computer: the app, its autostart/login entry, and the MCP entries and PATH link/entry
+that run this app; the agent skill and the CLAUDE.md line too, unless another install stays registered. Your data folder
 is kept. Asks first unless --yes.
-  --app <path>   the app bundle to remove (default: the one this aitt is in, else ~/Applications/${APP_NAME}).
-                 Must be named ${APP_NAME} and have its engine inside; never a folder that
-                 holds your home or data folder.`
+  --app <path>   the app bundle or install folder to remove (default: the one this aitt is in, else
+                 ~/Applications/${APP_NAME} on macOS or %LOCALAPPDATA%\\AI Task Tracking on Windows).
+                 Must hold its engine inside; never a folder that holds your home or data folder.`
 
 /** The bundle or Windows install folder this binary lives in, if it is one of ours. */
 async function ownBundle(): Promise<string | undefined> {

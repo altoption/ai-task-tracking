@@ -1,6 +1,6 @@
 ---
 title: Themes
-description: Switch the UI between Graphite, Dark, Light, Match macOS and the presets, or write your own theme file.
+description: Switch the UI between Graphite, Dark, Light, Match system and the presets, or write your own theme file.
 sidebar:
   order: 5
 ---
@@ -14,9 +14,9 @@ changes, without a reload.
 ## Switching
 
 - **In the sidebar:** the theme icon at the bottom opens a menu of every theme, in the app and the browser.
-- **In Settings:** the gear in the sidebar (or ⌘, in the app) ▸ **Appearance** shows a card for every theme, in the app and
+- **In Settings:** the gear in the sidebar (or ⌘, / `Ctrl+,` in the app) ▸ **Appearance** shows a card for every theme, in the app and
   the browser. Choosing a theme needs the engine: if it can't be reached, the page says so and the theme stays as it was.
-- **In any window:** press ⌘K, type `theme`, and pick one. A query that starts with `theme` lists the themes first,
+- **In any window:** press ⌘K (`Ctrl+K` on Windows), type `theme`, and pick one. A query that starts with `theme` lists the themes first,
   so `theme paper` ⏎ goes straight to Paper. The current theme is marked *Current*; if the engine refuses a theme, the
   reason shows in the bar.
 - **By hand:** set `theme:` in `config.yml` (for example `theme: light`). The engine picks up the edit.
@@ -26,7 +26,7 @@ changes, without a reload.
 | Graphite | `graphite` | The default: graphite grey with a sage-green accent. |
 | Dark | `dark` | The original dark theme, neutral grey with a violet accent. |
 | Light | `light` | |
-| Match macOS | `system` | Dark or Light, following System Settings ▸ Appearance; it switches when macOS does. |
+| Match system | `system` | Dark or Light, following your OS appearance (System Settings on macOS, Personalization on Windows); switches automatically. |
 | Midnight | `midnight` | A blue-tinted dark theme. |
 | Plum | `plum` | A warm purple dark theme. |
 | Paper | `paper` | A soft off-white light theme with a green accent. |
@@ -39,7 +39,7 @@ Every built-in theme passes WCAG AA contrast (4.5:1) for body text and muted tex
 the attention color, and for the text on accent buttons and avatars.
 
 The app window's background and title bar follow the theme too, so a dark theme doesn't flash white when the window
-opens. The menu-bar menu keeps the macOS look.
+opens. The menu-bar and tray menus keep the system look.
 
 ## Your own theme
 

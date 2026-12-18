@@ -1,12 +1,12 @@
 ---
 name: ai-task-tracking
-description: Track work as issues in AI Task Tracking, the local issue tracker on this Mac (MCP tools `mcp__ai-task-tracking__*`). Use when those tools are present and the user asks to track, file or log work ("track this", "make a ticket"), plan an epic with steps, asks "what's next", or names one of its issue ids (ENG-12).
+description: Track work as issues in AI Task Tracking, the local issue tracker on this computer (MCP tools `mcp__ai-task-tracking__*`). Use when those tools are present and the user asks to track, file or log work ("track this", "make a ticket"), plan an epic with steps, asks "what's next", or names one of its issue ids (ENG-12).
 ---
 
 # AI Task Tracking
 
-AI Task Tracking is a local issue tracker that runs as a menu-bar app on the user's Mac. Claude Code
-reaches it through the AI Task Tracking MCP tools (server `ai-task-tracking`, so
+AI Task Tracking is a local issue tracker that runs as a menu-bar (macOS) or system-tray (Windows) app on the user's
+computer. Claude Code reaches it through the AI Task Tracking MCP tools (server `ai-task-tracking`, so
 `mcp__ai-task-tracking__save_issue` and friends). The session's repo, branch and session id
 are recorded on every write automatically; pass none of them.
 
@@ -80,7 +80,7 @@ Each tool's own description carries its full arguments.
 
 ## When a tool fails
 
-- **"AI Task Tracking isn't running"** → ask the user to open AI Task Tracking (menu bar, or `open -a "AI Task Tracking"`), then retry.
+- **"AI Task Tracking isn't running"** → ask the user to open AI Task Tracking (menu bar or system tray; `open -a "AI Task Tracking"` on macOS, or from the Start Menu on Windows), then retry.
 - **"didn't reply… may have been applied"** → check with `get_issue` / `list_issues` before retrying,
   so the write isn't applied twice.
 - **A rule error** (missing label, unknown project, missing comment, cycle) → the message names the fix
@@ -92,13 +92,18 @@ Each tool's own description carries its full arguments.
 
 ## When AI Task Tracking isn't installed
 
-Tell the user, then offer the install command (macOS 13+):
+Tell the user, then offer the install command for their OS:
 
-```
-curl -fsSL https://raw.githubusercontent.com/altoption/ai-task-tracking/HEAD/install.sh | bash
-```
+- **macOS 13+**:
+  ```
+  curl -fsSL https://raw.githubusercontent.com/altoption/ai-task-tracking/HEAD/install.sh | bash
+  ```
+- **Windows 10/11 (x64)** (PowerShell, or run the setup `.exe` from GitHub Releases):
+  ```
+  irm https://raw.githubusercontent.com/altoption/ai-task-tracking/HEAD/install.ps1 | iex
+  ```
 
-It installs the app, puts `aitt` on the PATH and runs `aitt setup`, which registers the MCP server
-for Claude Code. If the app is installed but setup never ran, the user runs `aitt setup` in Terminal.
+Both install the app, put `aitt` on PATH and run `aitt setup`, which registers the MCP server for
+Claude Code. If the app is installed but setup never ran, the user runs `aitt setup` in a terminal.
 Either way, the user restarts their Claude Code session afterwards to pick up the tools. Until then,
 keep a short task list in the conversation instead.

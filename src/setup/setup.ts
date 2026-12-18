@@ -84,7 +84,7 @@ Sets up AI Task Tracking: a data folder and Claude Code. Asks on a terminal; --y
   --home <dir>            data folder (default: $AITT_HOME or ~/AITaskTracking)
   --project <name>        first project, e.g. your team (only when the folder has no projects)
   --backup <owner/name>   back up to a new private GitHub repo (needs gh); --no-backup to skip
-  --no-link               don't link ~/.local/bin/aitt to the app's binary
+  --no-link               don't put aitt on PATH (~/.local/bin/aitt on macOS, User PATH on Windows)
   --no-mcp                don't register the ai-task-tracking MCP server with Claude Code
   --no-skill              don't install the agent skill into ~/.claude/skills/ai-task-tracking
   --connect <tools>       connect other agent tools, comma-separated: ${CLIENT_IDS.join(',')}

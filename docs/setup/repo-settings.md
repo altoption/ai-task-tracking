@@ -20,13 +20,19 @@ gh api -X PATCH "repos/$REPO" \
 ```
 
 ## Branch protection for `main`
-Requires a PR, requires the CI jobs `check` and `check-app` to pass on a branch that is up to date with `main`,
-requires linear history, and blocks force-pushes and deletion. `check` runs on `ubuntu-latest`. `check-app` also runs on
-`ubuntu-latest` and reports the result of `check-app-swift`, the macOS (`macos-15`) Swift build, which runs only on
-pushes to `main` and on PRs that change `app/**` or `.github/workflows/ci.yml`; `check-app` passes when that build
-passed or was skipped and fails when it failed or was cancelled. Do not make `check-app-swift` a required check: it
-is skipped on most PRs. `required_approving_review_count` is 0 so a single
-owner can merge alone; raise it to 1 once someone else reviews (GitHub never counts the author's own approval).
+Requires a PR, requires the CI jobs `check`, `check-app`, `check-win`, and `check-app-win` to pass on a branch that is
+up to date with `main`, requires linear history, and blocks force-pushes and deletion.
+
+- `check` runs on `ubuntu-latest`.
+- `check-app` runs on `ubuntu-latest` and reports the result of `check-app-swift` (`macos-15`), which runs only on
+  pushes to `main` and on PRs changing `app/**` or `.github/workflows/ci.yml`.
+- `check-win` runs on `windows-latest` on every PR and push.
+- `check-app-win` runs on `ubuntu-latest` and reports the result of `check-app-win-rust` (`windows-latest`), which runs
+  only on pushes to `main` and on PRs changing `app-win/**` or `.github/workflows/ci.yml`.
+
+Do not make `check-app-swift` or `check-app-win-rust` required checks: they are skipped on most PRs.
+`required_approving_review_count` is 0 so a single owner can merge alone; raise it to 1 once someone else reviews
+(GitHub never counts the author's own approval).
 
 ```sh
 gh api -X PUT "repos/$REPO/branches/main/protection" \
@@ -34,7 +40,12 @@ gh api -X PUT "repos/$REPO/branches/main/protection" \
 {
   "required_status_checks": {
     "strict": true,
-    "checks": [{ "context": "check" }, { "context": "check-app" }]
+    "checks": [
+      { "context": "check" },
+      { "context": "check-app" },
+      { "context": "check-win" },
+      { "context": "check-app-win" }
+    ]
   },
   "enforce_admins": false,
   "required_pull_request_reviews": {

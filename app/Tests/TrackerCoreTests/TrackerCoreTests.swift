@@ -308,7 +308,7 @@ final class ThemeSettingTests: XCTestCase {
     }
     private let list = [ThemeEntry(id: "dark", name: "Dark", base: "dark", bg: "#101012"),
                         ThemeEntry(id: "light", name: "Light", base: "light", bg: "#f4f4f6"),
-                        ThemeEntry(id: "system", name: "Match macOS", base: "system"),
+                        ThemeEntry(id: "system", name: "Match system", base: "system"),
                         ThemeEntry(id: "ocean", name: "Ocean", base: "light", bg: "rgb(1, 2, 3)")]
 
     func testPollsMirrorTheEnginesThemeAndList() {
@@ -339,8 +339,8 @@ final class ThemeSettingTests: XCTestCase {
     }
 
     func testHealthJSON() {
-        let s = ThemeState(json: ["selected": "system", "themes": [["id": "system", "name": "Match macOS", "base": "system"], ["bad": 1]]])
-        XCTAssertEqual(s, ThemeState(selected: "system", themes: [ThemeEntry(id: "system", name: "Match macOS", base: "system")]))
+        let s = ThemeState(json: ["selected": "system", "themes": [["id": "system", "name": "Match system", "base": "system"], ["bad": 1]]])
+        XCTAssertEqual(s, ThemeState(selected: "system", themes: [ThemeEntry(id: "system", name: "Match system", base: "system")]))
         XCTAssertEqual(s?.effective, "system") // an engine without `effective`
         XCTAssertEqual(ThemeState(json: ["selected": "gone", "effective": "dark", "themes": []])?.effective, "dark")
         XCTAssertNil(ThemeState(json: ["themes": []]))

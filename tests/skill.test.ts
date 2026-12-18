@@ -7,7 +7,7 @@ const SKILL = join(import.meta.dir, '../skills/ai-task-tracking/SKILL.md')
 
 describe('agent skill skills/ai-task-tracking/SKILL.md', () => {
   test('frontmatter: name ai-task-tracking; description triggers on tracking, epics, what next', async () => {
-    const text = await readFile(SKILL, 'utf8')
+    const text = (await readFile(SKILL, 'utf8')).replaceAll('\r\n', '\n')
     const fm = /^---\nname: (.+)\ndescription: (.+)\n---\n/.exec(text)
     expect(fm?.[1]).toBe('ai-task-tracking')
     for (const w of [/track/i, /epic/i, /what's next/i]) expect(fm?.[2]).toMatch(w)

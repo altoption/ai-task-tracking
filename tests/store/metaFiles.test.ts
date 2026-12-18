@@ -7,6 +7,7 @@ import { parseIssue } from '../../src/store/issueFile'
 import {
   deriveKey, initFolder, readConfig, readLabels, readProject, readViews, writeConfig, writeLabels, writeProject, writeView,
 } from '../../src/store/metaFiles'
+import { trySymlink } from '../macos'
 
 const fixture = join(import.meta.dir, '../fixtures/mini')
 const tmp = () => mkdtemp(join(tmpdir(), 'tracker-meta-'))
@@ -227,7 +228,7 @@ describe('metaFiles', () => {
 
 describe('final fix: .gitignore migration never follows a symlink', () => {
   test('a symlinked .gitignore is left alone and its target is not copied in', async () => {
-    const { mkdtemp, readFile: rf, readlink, symlink, writeFile: wf, lstat } = await import('node:fs/promises')
+    const { mkdtemp, readFile: rf, readlink, writeFile: wf, lstat } = await import('node:fs/promises')
     const { tmpdir } = await import('node:os')
     const { join: j } = await import('node:path')
     const { ensureGitignoreLine } = await import('../../src/store/metaFiles')
@@ -235,7 +236,7 @@ describe('final fix: .gitignore migration never follows a symlink', () => {
     const outside = await mkdtemp(j(tmpdir(), 'tracker-secret-'))
     const secret = j(outside, 'secret.txt')
     await wf(secret, 'TOP SECRET\n')
-    await symlink(secret, j(root, '.gitignore'))
+    if (!(await trySymlink(secret, j(root, '.gitignore'), 'file'))) return
     const warn = console.warn
     const msgs: unknown[] = []
     console.warn = (...a: unknown[]) => { msgs.push(a) }
@@ -273,7 +274,7 @@ describe('final fix: .gitignore migration never follows a symlink', () => {
   })
 
   test('readRegularFile without O_NOFOLLOW (Windows fallback) rejects symlinks and dirs, reads regular and missing', async () => {
-    const { mkdtemp, symlink, writeFile: wf } = await import('node:fs/promises')
+    const { mkdtemp, writeFile: wf } = await import('node:fs/promises')
     const { tmpdir } = await import('node:os')
     const { join: j } = await import('node:path')
     const { readRegularFile } = await import('../../src/store/metaFiles')
@@ -282,14 +283,14 @@ describe('final fix: .gitignore migration never follows a symlink', () => {
     const linkPath = j(root, 'link.txt')
     const sub = j(root, 'sub')
     await wf(target, 'hello\n')
-    await symlink(target, linkPath)
+    const linked = await trySymlink(target, linkPath, 'file')
     await mkdir(sub)
     const warn = console.warn
     console.warn = () => {}
     try {
       expect(await readRegularFile(j(root, 'missing.txt'), 1024, undefined)).toBe('')
       expect(await readRegularFile(target, 1024, undefined)).toBe('hello\n')
-      expect(await readRegularFile(linkPath, 1024, undefined)).toBeNull()
+      if (linked) expect(await readRegularFile(linkPath, 1024, undefined)).toBeNull()
       expect(await readRegularFile(sub, 1024, undefined)).toBeNull()
     } finally { console.warn = warn }
   })

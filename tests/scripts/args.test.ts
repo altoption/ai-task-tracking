@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from 'bun:test'
 import { chmod, copyFile, lstat, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { macTest } from '../macos'
+import { macTest, posixDescribe } from '../macos'
 
 /**
  * Every script reads its arguments before doing anything: --help prints usage and exits 0, an unknown argument
@@ -40,7 +40,7 @@ async function sandbox() {
   return { base, home, apps, run }
 }
 
-describe('--help and unknown arguments do nothing', () => {
+posixDescribe('--help and unknown arguments do nothing', () => {
   for (const script of ['install.sh', 'uninstall.sh', 'scripts/install.sh', 'scripts/release.sh', 'app/build.sh']) {
     test(script, async () => {
       const sb = await sandbox()
@@ -123,7 +123,7 @@ async function devRepo(opts: { appsInHome?: boolean } = {}) {
   return { home, apps, run, gemini: join(home, '.gemini', 'settings.json'), link: join(home, '.local', 'bin', 'aitt') }
 }
 
-describe('scripts/install.sh: a scratch install leaves the agent tools alone', () => {
+posixDescribe('scripts/install.sh: a scratch install leaves the agent tools alone', () => {
   // Each run starts the real CLI (setup).
   const T = 60_000
   macTest('scratch AITT_APP_DIR: no Claude Code entry, no aitt link, no other tools', async () => {

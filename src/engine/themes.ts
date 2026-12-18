@@ -2,7 +2,7 @@
  * Themes: the values of the UI's color tokens (the `:root` block of ui/styles.css), chosen with `theme` in config.yml.
  *
  * - Built-ins: Graphite (the default when config.yml has no `theme`, and the look of ui/styles.css), Dark, Light, Match
- *   macOS (`system`: Dark or Light, following the system appearance; the UI and the app resolve it), and the presets
+ *   system (`system`: Dark or Light, following the system appearance; the UI and the app resolve it), and the presets
  *   Midnight, Plum, Paper and High contrast. Dark and Light are also the two bases every other theme builds on.
  * - Custom themes: `themes/<id>.yml` in the data folder: `name`, `base: dark|light`, `colors: {token: color}` and an
  *   optional `statuses: {statusType: color}`. A token left out takes its base's value. Only known token names and
@@ -22,7 +22,7 @@ export interface Theme {
   colors: Record<string, string>
   statuses: Partial<Record<StatusType, string>>
 }
-/** `system` (Match macOS) has no colors of its own: clients show `dark` or `light` by the system appearance. */
+/** `system` (Match system) has no colors of its own: clients show `dark` or `light` by the system appearance. */
 export type ThemeOut = Theme | { id: typeof SYSTEM_THEME; name: string; base: 'system'; builtin: true }
 
 /** The theme shown when config.yml has no `theme` (or names a theme that no longer exists). */
@@ -129,14 +129,14 @@ function resolve(id: string, name: string, base: ThemeBase, builtin: boolean, co
   return { id, name, base, builtin, colors: { ...BASES[base].colors, ...colors }, statuses: { ...BASES[base].statuses, ...statuses } }
 }
 
-/** The built-in themes, in picker order: Graphite (the default), Dark, Light, Match macOS, then the other presets. */
+/** The built-in themes, in picker order: Graphite (the default), Dark, Light, Match system, then the other presets. */
 export function builtinThemes(): ThemeOut[] {
   const preset = (p: Preset) => resolve(p.id, p.name, p.base, true, p.colors, p.statuses)
   return [
     ...PRESETS.filter((p) => p.id === DEFAULT_THEME).map(preset),
     resolve('dark', 'Dark', 'dark', true, {}),
     resolve('light', 'Light', 'light', true, {}),
-    { id: SYSTEM_THEME, name: 'Match macOS', base: 'system', builtin: true },
+    { id: SYSTEM_THEME, name: 'Match system', base: 'system', builtin: true },
     ...PRESETS.filter((p) => p.id !== DEFAULT_THEME).map(preset),
   ]
 }

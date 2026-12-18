@@ -175,6 +175,19 @@ describe('app-only settings', () => {
     expect(list('boolKeys').length).toBeGreaterThan(5)
     expect([...list('boolKeys'), ...list('presetKeys'), LOGIN_KEY].sort()).toEqual([...appKeys()].sort())
   })
+  test('the page\'s keys are exactly what the Windows app\'s bridge accepts', () => {
+    const bridge = readFileSync(join(import.meta.dir, '../../app-win/crates/aitt-core/src/settings_bridge.rs'), 'utf8')
+    const settings = readFileSync(join(import.meta.dir, '../../app-win/crates/aitt-core/src/settings.rs'), 'utf8')
+    const keyMap = new Map([...settings.matchAll(/pub const ([A-Z0-9_]+): &'static str = "([^"]+)";/g)].map((m) => [m[1]!, m[2]!]))
+    const list = (name: string) =>
+      [...(new RegExp(`pub const ${name}:[^=]*=\\s*&\\[([\\s\\S]*?)\\];`).exec(bridge)?.[1] ?? '').matchAll(/SettingKey::([A-Z0-9_]+)/g)]
+        .map((m) => { const v = keyMap.get(m[1]!); if (!v) throw new Error(`unknown SettingKey::${m[1]}`); return v })
+    const login = /pub const LOGIN_KEY: &'static str = "([^"]+)";/.exec(bridge)?.[1]
+    expect(login).toBe(LOGIN_KEY)
+    expect(list('BOOL_KEYS').length).toBeGreaterThan(5)
+    expect(list('PRESET_KEYS').length).toBeGreaterThan(0)
+    expect([...list('BOOL_KEYS'), ...list('PRESET_KEYS'), login!].sort()).toEqual([...appKeys()].sort())
+  })
 })
 
 describe('Projects tab', () => {
@@ -214,13 +227,13 @@ describe('Appearance tab', () => {
     { id: 'graphite', name: 'Graphite', base: 'dark', builtin: true, colors: colors('g'), statuses: {} },
     { id: 'dark', name: 'Dark', base: 'dark', builtin: true, colors: colors('d'), statuses: {} },
     { id: 'light', name: 'Light', base: 'light', builtin: true, colors: colors('l'), statuses: {} },
-    { id: 'system', name: 'Match macOS', base: 'system', builtin: true },
+    { id: 'system', name: 'Match system', base: 'system', builtin: true },
     { id: 'ocean', name: 'Ocean', base: 'dark', builtin: false, colors: colors('o'), statuses: {} },
   ] as ThemeOut[]
-  test('a card for every theme, Match macOS and theme files included; the current one is marked', () => {
+  test('a card for every theme, Match system and theme files included; the current one is marked', () => {
     const h = render('appearance', null, snap({ themes: { selected: 'ocean', effective: 'ocean', list } }))
     expect(h.match(/class="settings-theme[ "]/g)).toHaveLength(5)
-    expect(h).toContain('Match macOS')
+    expect(h).toContain('Match system')
     expect(h).toContain('Ocean')
     expect(h.match(/aria-pressed="true"/g)).toHaveLength(1)
     expect(h).toContain('Ocean<em>Current</em>')
@@ -228,7 +241,7 @@ describe('Appearance tab', () => {
     expect(h).toContain('href="/docs/guides/themes/"')
     expect(h).not.toContain('Only in the app')
   })
-  test('Match macOS previews Dark and Light together, from the themes\' own colors', () => {
+  test('Match system previews Dark and Light together, from the themes\' own colors', () => {
     expect(themePreview(list[3]!, list)?.background).toBe('linear-gradient(90deg, d 50%, l 50%)')
     expect(themePreview(list[4]!, list)?.background).toBe('o')
     expect(themePreview(list[3]!, [list[3]!])).toBeNull()

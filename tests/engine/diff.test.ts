@@ -142,14 +142,16 @@ describe('a repo whose config tries to run programs', () => {
     const marker = join(scratch, 'pwned')
     const markerSh = marker.replace(/\\/g, '/')
     const script = join(scratch, 'boom.sh')
+    const scriptSh = script.replace(/\\/g, '/')
     await writeFile(script, `#!/bin/sh\ntouch "${markerSh}"\n`)
     await chmod(script, 0o755)
     const hooks = join(scratch, 'hooks')
+    const hooksSh = hooks.replace(/\\/g, '/')
     await Bun.write(join(hooks, 'post-checkout'), `#!/bin/sh\ntouch "${markerSh}"\n`)
     for (const [k, v] of [
-      ['core.fsmonitor', script], ['core.hooksPath', hooks], ['core.pager', script], ['diff.external', script],
-      ['diff.boom.textconv', script], ['diff.boom.command', script], ['log.showSignature', 'true'], ['gpg.program', script],
-      ['pager.diff', script], ['pager.log', script], ['core.sshCommand', script],
+      ['core.fsmonitor', scriptSh], ['core.hooksPath', hooksSh], ['core.pager', scriptSh], ['diff.external', scriptSh],
+      ['diff.boom.textconv', scriptSh], ['diff.boom.command', scriptSh], ['log.showSignature', 'true'], ['gpg.program', scriptSh],
+      ['pager.diff', scriptSh], ['pager.log', scriptSh], ['core.sshCommand', scriptSh],
     ]) await git(evil, 'config', k!, v!)
     // Sanity: the planted config does fire for a plain git call.
     const fired = async (args: string[]) => {

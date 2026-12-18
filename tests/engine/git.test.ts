@@ -5,10 +5,11 @@ import { join } from 'node:path'
 import type { Priority } from '../../src/model'
 import { redact, startGit } from '../../src/engine/git'
 import { Store, EXTERNAL } from '../../src/engine/store'
+import { IS_WIN } from '../../src/shared/platform'
 import { miniCopy } from './helpers'
 
 // Isolate from the user's git config.
-process.env.GIT_CONFIG_GLOBAL = '/dev/null'
+process.env.GIT_CONFIG_GLOBAL = IS_WIN ? 'NUL' : '/dev/null'
 process.env.GIT_CONFIG_NOSYSTEM = '1'
 
 const agent = { actor: 'agent' as const, workspace: 'shop' }
@@ -120,7 +121,7 @@ describe('git auto-commit', () => {
     const g = startGit(store, { commitDelayMs: 50, pushDelayMs: 100 }); handle = g
     await g.flush()
     const hook = join(root, '.git', 'hooks', 'pre-commit')
-    const marker = join(root, '.git', 'hook-ran')
+    const marker = join(root, '.git', 'hook-ran').replace(/\\/g, '/')
     await writeFile(hook, `#!/bin/sh\nif [ ! -f "${marker}" ]; then touch "${marker}"; echo hook says no >&2; exit 1; fi\n`)
     await chmod(hook, 0o755)
     const before = await count()

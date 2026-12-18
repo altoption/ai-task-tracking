@@ -27,7 +27,7 @@ const backups = async (p: string) => (await readdir(dirname(p))).filter((f) => f
 
 describe('guidance comes from one source (the skill)', () => {
   test('agentGuidance is the skill\'s workflow section under a product heading', () => {
-    const section = /<!-- aitt:guidance:start[^>]*-->\n([\s\S]*?)<!-- aitt:guidance:end -->/.exec(SKILL_TEXT)![1]!.trim()
+    const section = /<!-- aitt:guidance:start[^>]*-->\r?\n([\s\S]*?)<!-- aitt:guidance:end -->/.exec(SKILL_TEXT.replaceAll('\r\n', '\n'))![1]!.trim()
     const g = agentGuidance()
     expect(g).toContain(section)
     expect(g).toMatch(/^## Issue tracking: AI Task Tracking/)

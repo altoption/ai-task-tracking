@@ -1,4 +1,5 @@
 import { describe, test } from 'bun:test'
+import { symlink } from 'node:fs/promises'
 
 /**
  * Tests that drive macOS itself (codesign, app bundles, `/private/tmp`, `ps` paths, osascript): they run on macOS
@@ -18,3 +19,14 @@ export const winDescribe = WIN ? describe : describe.skip
 // Skip chmod read-only folder tests under root or Windows (NTFS ignores POSIX dir modes).
 export const ROOT = process.getuid?.() === 0
 export const permTest = ROOT || WIN ? test.skip : test
+
+// Create a symlink; returns false only on unprivileged Windows (EPERM), never swallows POSIX errors.
+export async function trySymlink(target: string, path: string, type?: 'file' | 'dir' | 'junction'): Promise<boolean> {
+  try {
+    await symlink(target, path, WIN ? type : undefined)
+    return true
+  } catch (e: unknown) {
+    if (WIN && (e as NodeJS.ErrnoException)?.code === 'EPERM') return false
+    throw e
+  }
+}

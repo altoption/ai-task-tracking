@@ -1,11 +1,12 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Store } from '../../src/engine/store'
 import { serveDocs, startServer, type RunningServer } from '../../src/server/http'
 import { diskUi, docsAssetMap, embeddedDocs, embeddedUi, uiAssetMap } from '../../src/server/uiAssets'
 import { miniCopy } from '../engine/helpers'
+import { trySymlink } from '../macos'
 
 // What `bun build --compile --asset ui/dist --asset site/dist/docs` embeds: the UI as dist/…, the docs as docs/….
 const files = [
@@ -126,6 +127,7 @@ describe('GET /docs/', () => {
 
 describe('serveDocs from disk', () => {
   let dir: string
+  let hasLinks = false
   beforeAll(async () => {
     dir = await mkdtemp(join(tmpdir(), 'aitt-docs-'))
     await mkdir(join(dir, 'site', 'start'), { recursive: true })
@@ -135,10 +137,12 @@ describe('serveDocs from disk', () => {
     await writeFile(join(dir, 'secret.txt'), 'secret')
     await mkdir(join(dir, 'site', '_astro'))
     await writeFile(join(dir, 'site', '_astro', 'real.css'), 'body{}')
-    await symlink(join(dir, 'secret.txt'), join(dir, 'site', 'leak.txt')) // file link out of the site
-    await symlink(dir, join(dir, 'site', 'up')) // folder link out of the site
-    await symlink(join(dir, 'site', '_astro', 'real.css'), join(dir, 'site', 'inside.css')) // link within the site
-    await symlink(join(dir, 'gone.txt'), join(dir, 'site', 'dangling.txt'))
+    hasLinks = await trySymlink(join(dir, 'secret.txt'), join(dir, 'site', 'leak.txt'), 'file')
+    if (hasLinks) {
+      await trySymlink(dir, join(dir, 'site', 'up'), 'dir')
+      await trySymlink(join(dir, 'site', '_astro', 'real.css'), join(dir, 'site', 'inside.css'), 'file')
+      await trySymlink(join(dir, 'gone.txt'), join(dir, 'site', 'dangling.txt'), 'file')
+    }
   })
   afterAll(async () => { await rm(dir, { recursive: true, force: true }) })
 
@@ -154,6 +158,7 @@ describe('serveDocs from disk', () => {
   })
 
   test('a symlink that leads out of the docs folder is never followed; one that stays inside is', async () => {
+    if (!hasLinks) return
     const docs = diskUi(join(dir, 'site'))
     for (const p of ['/docs/leak.txt', '/docs/up/secret.txt', '/docs/dangling.txt']) {
       const r = serveDocs(docs, p)

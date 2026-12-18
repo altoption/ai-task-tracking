@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { atomicWrite } from '../../src/store/atomic'
 import { IssueParseError, parseIssue, serializeIssue } from '../../src/store/issueFile'
 
-const fixture = await Bun.file(join(import.meta.dir, '../fixtures/issue-q42.md')).text()
+const fixture = (await Bun.file(join(import.meta.dir, '../fixtures/issue-q42.md')).text()).replaceAll('\r\n', '\n')
 const P = '/x/projects/shop/issues/Q-42.md'
 
 describe('issueFile', () => {

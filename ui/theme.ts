@@ -7,7 +7,7 @@
  *   without storage the page starts in the stylesheet's colors (the default theme, Graphite) and switches when the
  *   snapshot comes.
  * - `useThemeEffect` re-applies on every snapshot (the engine emits `meta` when the theme or a theme file changes) and
- *   when macOS switches between light and dark, for Match macOS.
+ *   when the system switches between light and dark, for Match system.
  */
 import { useEffect, useState } from 'react'
 import type { Theme } from '../src/engine/themes'

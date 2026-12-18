@@ -622,7 +622,7 @@ final class TrackerWindow: NSWindow, NSWindowDelegate, WKNavigationDelegate, WKU
         }
     }
 
-    /// Appearance (title bar, scroll bars) and background from the theme; Match macOS follows the system.
+    /// Appearance (title bar, scroll bars) and background from the theme; Match system follows the system.
     func apply(_ look: WindowLook) {
         guard look != self.look else { return }
         self.look = look

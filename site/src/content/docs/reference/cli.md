@@ -11,7 +11,7 @@ sidebar:
 Generated from source by `bun run docs:gen`; don't edit by hand. Source: `src/cli/usage.ts`, `src/setup/setup.ts`, `src/setup/uninstall.ts`, `src/cli/open.ts`.
 :::
 
-`aitt` is the command-line tool inside the app (`~/.local/bin/aitt` links to it). `aitt` with no command prints:
+`aitt` is the command-line tool inside the app (`~/.local/bin/aitt` links to it on macOS; `%LOCALAPPDATA%\AI Task Tracking\bin` is added to User `PATH` on Windows). `aitt` with no command prints:
 
 ```text
 Usage: aitt <command>   (AI Task Tracking)
@@ -21,7 +21,7 @@ Usage: aitt <command>   (AI Task Tracking)
   open <ID|slug>   show an issue or project in the app (browser if the app isn't installed): aitt open ATT-1
   docs             open the user docs the engine serves (http://127.0.0.1:<port>/docs/) in the browser
   guidance         print the agent instructions for other tools (--cursor: as a .cursor/rules/*.mdc file)
-  uninstall        remove the app, its login item, link, skill and MCP entries; keeps the data (--yes: don't ask)
+  uninstall        remove the app, its autostart/login entry, PATH link, skill and MCP entries; keeps the data (--yes: don't ask)
   bench <n>        time open/snapshot/search on n synthetic issues
   --version        print the version
 ```
@@ -53,7 +53,7 @@ Sets up AI Task Tracking: a data folder and Claude Code. Asks on a terminal; --y
   --home <dir>            data folder (default: $AITT_HOME or ~/AITaskTracking)
   --project <name>        first project, e.g. your team (only when the folder has no projects)
   --backup <owner/name>   back up to a new private GitHub repo (needs gh); --no-backup to skip
-  --no-link               don't link ~/.local/bin/aitt to the app's binary
+  --no-link               don't put aitt on PATH (~/.local/bin/aitt on macOS, User PATH on Windows)
   --no-mcp                don't register the ai-task-tracking MCP server with Claude Code
   --no-skill              don't install the agent skill into ~/.claude/skills/ai-task-tracking
   --connect <tools>       connect other agent tools, comma-separated: codex,chatgpt,cursor,vscode,windsurf,gemini,claude-desktop
@@ -68,7 +68,7 @@ Sets up AI Task Tracking: a data folder and Claude Code. Asks on a terminal; --y
 | `--home <dir>` | data folder (default: $AITT_HOME or ~/AITaskTracking) |
 | `--project <name>` | first project, e.g. your team (only when the folder has no projects) |
 | `--backup <owner/name>` | back up to a new private GitHub repo (needs gh); --no-backup to skip |
-| `--no-link` | don't link ~/.local/bin/aitt to the app's binary |
+| `--no-link` | don't put aitt on PATH (~/.local/bin/aitt on macOS, User PATH on Windows) |
 | `--no-mcp` | don't register the ai-task-tracking MCP server with Claude Code |
 | `--no-skill` | don't install the agent skill into ~/.claude/skills/ai-task-tracking |
 | `--connect <tools>` | connect other agent tools, comma-separated: codex,chatgpt,cursor,vscode,windsurf,gemini,claude-desktop (default: every detected one); --no-connect to skip |
@@ -104,21 +104,21 @@ usage: aitt guidance [--cursor]
 
 ## aitt uninstall
 
-Remove the app, its login item, link, skill and MCP entries; keeps the data (--yes: don't ask).
+Remove the app, its autostart/login entry, PATH link, skill and MCP entries; keeps the data (--yes: don't ask).
 
 ```text
 Usage: aitt uninstall [--yes] [--app <path>]
-Removes AI Task Tracking from this Mac: the app, its login item, and the MCP entries and ~/.local/bin/aitt link that
-run this app; the agent skill and the CLAUDE.md line too, unless another install stays registered. Your data folder
+Removes AI Task Tracking from this computer: the app, its autostart/login entry, and the MCP entries and PATH link/entry
+that run this app; the agent skill and the CLAUDE.md line too, unless another install stays registered. Your data folder
 is kept. Asks first unless --yes.
-  --app <path>   the app bundle to remove (default: the one this aitt is in, else ~/Applications/AI Task Tracking.app).
-                 Must be named AI Task Tracking.app and have its engine inside; never a folder that
-                 holds your home or data folder.
+  --app <path>   the app bundle or install folder to remove (default: the one this aitt is in, else
+                 ~/Applications/AI Task Tracking.app on macOS or %LOCALAPPDATA%\AI Task Tracking on Windows).
+                 Must hold its engine inside; never a folder that holds your home or data folder.
 ```
 
 | Flag | What it does |
 |---|---|
-| `--app <path>` | the app bundle to remove (default: the one this aitt is in, else ~/Applications/AI Task Tracking.app). Must be named AI Task Tracking.app and have its engine inside; never a folder that holds your home or data folder. |
+| `--app <path>` | the app bundle or install folder to remove (default: the one this aitt is in, else ~/Applications/AI Task Tracking.app on macOS or %LOCALAPPDATA%\AI Task Tracking on Windows). Must hold its engine inside; never a folder that holds your home or data folder. |
 
 ## aitt bench
 

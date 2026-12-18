@@ -139,7 +139,7 @@ function StatusStrip({ state }: { state: TrackerState }) {
   )
 }
 
-/** The little picture on a theme card; Match macOS shows Dark and Light side by side. */
+/** The little picture on a theme card; Match system shows Dark and Light side by side. */
 export function themePreview(t: ThemeOut, list: readonly ThemeOut[]): { background: string; accent: string; text: string } | null {
   if (t.base !== 'system') return { background: t.colors.panel ?? '', accent: t.colors.accent ?? '', text: t.colors.text ?? '' }
   const colors = (id: string) => { const x = list.find((y) => y.id === id); return x && x.base !== 'system' ? x.colors : undefined }

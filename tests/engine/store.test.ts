@@ -160,7 +160,7 @@ describe('Store', () => {
     const s = await Store.open(root)
     const p = issuePath(root, 'acme-app', 'Q-3')
     const orig = await readFile(p, 'utf8')
-    await writeFile(p, orig.replace('plan: null\n', 'plan: null\npr: 99 # hand edit\n'))
+    await writeFile(p, orig.replace(/plan: null\r?\n/, 'plan: null\npr: 99 # hand edit\n'))
     await s.updateIssue('Q-3', { status: 'In Progress' }, agent)
     const text = await readFile(p, 'utf8')
     expect(text).toContain('pr: 99 # hand edit')

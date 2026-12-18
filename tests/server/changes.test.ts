@@ -1,13 +1,14 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { RepoMap } from '../../src/engine/repos'
 import { Store } from '../../src/engine/store'
 import { startServer, type RunningServer } from '../../src/server/http'
+import { IS_WIN } from '../../src/shared/platform'
 import { issuePath, miniCopy } from '../engine/helpers'
 
-process.env.GIT_CONFIG_GLOBAL = '/dev/null'
+process.env.GIT_CONFIG_GLOBAL = IS_WIN ? 'NUL' : '/dev/null'
 process.env.GIT_CONFIG_NOSYSTEM = '1'
 
 async function git(cwd: string, ...args: string[]) {
@@ -24,7 +25,7 @@ let base: string
 const agentHeaders = { 'content-type': 'application/json', 'X-Tracker': '1', 'X-Tracker-Agent': '1' }
 
 beforeAll(async () => {
-  scratch = await mkdtemp(join(tmpdir(), 'aitt-changes-'))
+  scratch = await realpath(await mkdtemp(join(tmpdir(), 'aitt-changes-')))
   repo = join(scratch, 'shop')
   await git(scratch, 'init', '-q', '-b', 'main', repo)
   await writeFile(join(repo, 'a.txt'), 'one\n')

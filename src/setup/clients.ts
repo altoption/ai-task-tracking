@@ -193,11 +193,11 @@ export function detectClient(id: ClientId, c: ClientCtx): boolean {
 
 // ---------- guidance (one source: the skill's workflow section) ----------
 
-const GUIDANCE_SECTION = /<!-- aitt:guidance:start[^>]*-->\n([\s\S]*?)<!-- aitt:guidance:end -->/
+const GUIDANCE_SECTION = /<!-- aitt:guidance:start[^>]*-->\r?\n([\s\S]*?)<!-- aitt:guidance:end -->/
 
 /** The instructions other agent tools get: the skill's workflow section under a short header. */
 export function agentGuidance(): string {
-  const section = GUIDANCE_SECTION.exec(skillText)?.[1]?.trim()
+  const section = GUIDANCE_SECTION.exec(skillText.replaceAll('\r\n', '\n'))?.[1]?.trim()
   if (!section) throw new Error('skills/ai-task-tracking/SKILL.md lost its aitt:guidance markers')
   return `## Issue tracking: AI Task Tracking
 

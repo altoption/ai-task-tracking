@@ -1,48 +1,48 @@
 ---
 title: Daily use
-description: The menu bar, the Dock, global shortcuts, Settings, Home and views, and issue links.
+description: The menu bar and system tray, Dock and taskbar, global shortcuts, Settings, Home and views, and issue links.
 sidebar:
   order: 1
 ---
 
-## Menu bar
+## Menu bar and system tray
 
-The AI Task Tracking icon in the menu bar has:
+The AI Task Tracking icon in the menu bar (macOS) or system tray (Windows) has:
 
 - **Open AI Task Tracking**, **New Issue**, **Quick Capture…**
 - the engine status and the backup status, and **Back Up Now**
-- **Settings…** (⌘,), **Help** (these docs, in the app window), **Launch at Login**, **Quit AI Task Tracking**
+- **Settings…** (⌘, / Ctrl+,), **Help** (these docs, in the app window), **Launch at Login**, **Quit AI Task Tracking**
 
 It also lists the issues that need you, with a link to show them all on Home (Settings can hide them).
 
-## Dock
+## Dock and taskbar
 
-The app also shows in the Dock and the app switcher by default. Clicking the Dock icon when no window is open opens
-the window. Turn off **Settings ▸ Show in the Dock** to keep it in the menu bar only.
+The app also shows in the Dock (macOS) or taskbar (Windows) by default. Clicking the icon opens the window. Turn off
+**Settings ▸ Show in the Dock** (Windows: **Show in the taskbar**) to keep it in the menu bar or system tray only.
 
 ## Global shortcuts
 
 Shortcuts work system-wide:
 
-| Shortcut | Action | Other choices in Settings |
-|---|---|---|
-| ⌥⌘I | open the window | ⌃⌥⌘I, ⌥⌘T |
-| ⌥⌘N | Quick Capture | ⌃⌥⌘N, ⌥⇧⌘N |
+| macOS | Windows | Action | Other choices in Settings |
+|---|---|---|---|
+| ⌥⌘I | `Ctrl+Alt+I` | open the window | macOS: ⌃⌥⌘I, ⌥⌘T · Windows: `Ctrl+Shift+Alt+I`, `Ctrl+Alt+T` |
+| ⌥⌘N | `Ctrl+Alt+N` | Quick Capture | macOS: ⌃⌥⌘N, ⌥⇧⌘N · Windows: `Ctrl+Shift+Alt+N`, `Ctrl+Alt+C` |
 
 Change them or turn them off in Settings.
 
 ## Settings
 
 Settings is a page in the main window: the gear at the bottom of the sidebar, in the app and in a browser (`#/settings`,
-or `#/settings/appearance` for one tab). In the app, ⌘, **Settings…** in the menu and `aitt://settings` open it too.
-Every change applies straight away, and an open page follows changes made elsewhere.
+or `#/settings/appearance` for one tab). In the app, ⌘, / `Ctrl+,`, **Settings…** in the menu and `aitt://settings`
+open it too. Every change applies straight away, and an open page follows changes made elsewhere.
 
 ![The Settings page, Appearance tab](../../../assets/screenshots/settings.png)
 
 - **General**: the status of the engine (and where your data is), the backup and the last agent write. Launch at login;
-  Show in the Dock; Show Needs-you issues in the menu; Show stalled work in Needs you (see [Stalled work](#stalled-work));
+  Show in the Dock / taskbar; Show Needs-you issues in the menu; Show stalled work in Needs you (see [Stalled work](#stalled-work));
   Show CI status (see [CI status](#ci-status-on-pull-requests)).
-- **Appearance**: a card for every theme, including Match macOS and your theme files; see
+- **Appearance**: a card for every theme, including Match system and your theme files; see
   [Themes](/docs/guides/themes/).
 - **Notifications**: Notify me about agent activity, and for which events: an agent needs me (Waiting, Needs
   decision/review, stalled), an agent finished an issue (Done), an agent created an issue (off by default).
@@ -53,11 +53,11 @@ Every change applies straight away, and an open page follows changes made elsewh
   for the push. **Back up now** does it straight away.
 
 **In a browser**, Appearance and Projects work as they do in the app, because they're saved in `config.yml`. Everything
-else is stored by the app on this Mac, where the engine can't read it, so its rows say *Only in the app*.
+else is stored by the app on this computer, where the engine can't read it, so its rows say *Only in the app*.
 
-**When the engine can't be reached**, ⌘, opens a small window instead: the engine's status, a button to try starting
-it, what to do if that fails, and Launch at login. It switches to the page once the engine answers. Every setting and
-its default: [the Settings reference](/docs/reference/settings/).
+**When the engine can't be reached**, ⌘, / `Ctrl+,` opens a small window instead: the engine's status, a button to try
+starting it, what to do if that fails, and Launch at login. It switches to the page once the engine answers. Every
+setting and its default: [the Settings reference](/docs/reference/settings/).
 
 ## In the window
 
@@ -117,12 +117,12 @@ Hidden projects stay out of all of it.
 All issues, projects and saved views are in the sidebar, as lists or boards. At the top of the sidebar:
 
 - **←** and **→** go back and forward through this window's own history (its pages in the app), and are greyed out
-  when there's nowhere to go there. ⌘[ / ⌘], the mouse side buttons and a two-finger swipe use the same history, and
-  also cross between the docs pages and the app.
+  when there's nowhere to go there. ⌘[ / ⌘] (`Alt+←` / `Alt+→` on Windows), the mouse side buttons and a two-finger
+  swipe (macOS) use the same history, and also cross between the docs pages and the app.
 - **⌂** goes Home.
-- the sidebar button on the left collapses the sidebar to icons, and expands it again. So do ⌘\ and
-  **View ▸ Toggle Sidebar** in the app. Collapsed, each icon shows its name when you point at it; projects show their
-  initials. The sidebar stays the way you left it, and collapses on its own in a narrow window.
+- the sidebar button on the left collapses the sidebar to icons, and expands it again. So do ⌘\ (`Ctrl+\` on Windows)
+  and **View ▸ Toggle Sidebar** in the app. Collapsed, each icon shows its name when you point at it; projects show
+  their initials. The sidebar stays the way you left it, and collapses on its own in a narrow window.
 
 ### Changing several issues at once
 
@@ -142,7 +142,7 @@ From the keyboard, in a list:
 | `x` or Space | select the row, or unselect it |
 | Shift+`x` | select the row with its sub-issues, or unselect them all |
 | Enter or `o` | open the row's issue |
-| ⌘A, Esc | select every row; clear the selection |
+| ⌘A / `Ctrl+A`, Esc | select every row; clear the selection |
 
 A bar over the foot of the list says how many are selected and changes them all in one step: **Status**,
 **Priority**, **Add label**, **Remove label** (labels some of them have), **Parent** (make them sub-issues of an
@@ -195,7 +195,7 @@ remove a line to be offered that view again at the next start.
 issues, by when they were closed: a later comment doesn't bring an issue back, reopening one takes it out, and a canceled
 issue that is then finished counts from when it was finished. With no
 **Status** filter, canceled and duplicate issues count as closed too. Issues closed before the activity log began, or
-on another Mac, go by their last update unless they were [imported with a close date](/docs/use/data-model/#front-matter-keys). The **Completed issues** display
+on another computer, go by their last update unless they were [imported with a close date](/docs/use/data-model/#front-matter-keys). The **Completed issues** display
 option has no effect on a view with this filter, as on a view that names statuses.
 
 **Ordering ▸ Dependencies** (the display menu) lists issues in a working order: every issue comes after the ones
@@ -253,14 +253,15 @@ edit by hand.
 An issue page has the description (checklists included), sub-issues, its attempts ("3 attempts · 2 tools": one per
 agent session, which opens into each session's tool, repo, branch, writes and the status it left the issue in), the
 activity with each agent's repo and branch, and the properties and relations on the right. Attempts start when this
-Mac's activity log does (see [Picking up where a session stopped](/docs/guides/agent-sessions/#picking-up-where-a-session-stopped)):
+computer's activity log does (see [Picking up where a session stopped](/docs/guides/agent-sessions/#picking-up-where-a-session-stopped)):
 
 ![An issue page: description, its two attempts (codex and claude-code) opened, comments from agents ending with a handoff, its parent, blocker and blocked issue, and its PR link with failing checks](../../../assets/screenshots/issue.png)
 
-To share an issue as a PDF, click **Print / PDF** at the top of the issue page (or press ⌘P in the browser), then
-**Save as PDF**. In the app it opens the macOS print panel, which has **PDF ▸ Save as PDF**. The printout is laid out
-for paper, in light colors whatever your theme: the project and ID, the title, a strip with status, priority, labels
-and dates, then the description and the activity as a log. Buttons, the sidebar and empty fields are left out.
+To share an issue as a PDF, click **Print / PDF** at the top of the issue page (or press ⌘P / `Ctrl+P` in the browser),
+then save as PDF (macOS print panel: **PDF ▸ Save as PDF**; Windows print dialog: **Microsoft Print to PDF** or
+**Save as PDF**). The printout is laid out for paper, in light colors whatever your theme: the project and ID, the
+title, a strip with status, priority, labels and dates, then the description and the activity as a log. Buttons, the
+sidebar and empty fields are left out.
 
 ### Reviewing an agent's changes
 
@@ -281,10 +282,10 @@ panel starts with one row per branch, naming the issue and sub-issues that worke
 branch, not to a step: sub-issues done on the same branch share one row. Click a row to read that branch without
 leaving the epic.
 
-The diff comes from the repo on this Mac. The app learns where each repo is from the agents' own calls and keeps
+The diff comes from the repo on this machine. The app learns where each repo is from the agents' own calls and keeps
 that in `.tracker/repos.json` in the data folder, which never goes to the backup remote; it shows a repo after its
 agent's first write from it. Only committed work shows: changes still uncommitted in the agent's working copy don't.
-When the repo isn't on this Mac (or the branch is gone) and the issue links a GitHub PR, the panel shows the PR's
+When the repo isn't on this machine (or the branch is gone) and the issue links a GitHub PR, the panel shows the PR's
 diff instead, fetched in the background with your `gh`, and says so. Esc closes the panel.
 
 Approve or send work back as before, with a comment.
@@ -294,11 +295,11 @@ Approve or send work back as before, with a comment.
 | Key | Action |
 |---|---|
 | `c` | new issue |
-| `/` or ⌘K | search |
+| `/` or ⌘K / `Ctrl+K` | search |
 | `g` then `h` | Home |
 | `g` then `i` | all issues |
-| ⌘[ / ⌘] | back and forward (also mouse side buttons and a two-finger swipe) |
-| ⌘\ | collapse or expand the sidebar |
+| ⌘[ / ⌘] (`Alt+←` / `Alt+→` on Windows) | back and forward (also mouse side buttons and, on macOS, two-finger swipe) |
+| ⌘\ (`Ctrl+\` on Windows) | collapse or expand the sidebar |
 
 ![The ⌘K command bar, searching issues for "pricing"](../../../assets/screenshots/command-bar.png)
 
@@ -352,7 +353,7 @@ Hiding only changes what *you* see:
   issues that are hidden show the id and "in a hidden project", and open it.
 - **Agents see no change.** Every agent tool returns hidden projects' issues as before. Hiding is a view setting, not
   access control. Requests marked as coming from an agent can't hide or unhide a project, but that is a header
-  check, not enforcement: any program on this Mac can still read the data folder or ask the engine.
+  check, not enforcement: any program on this computer can still read the data folder or ask the engine.
 - **Unhiding brings everything back straight away**, in every open window, without a reload. Hiding the project of
   the page you're on keeps you on it.
 - A saved view filtered to a hidden project says so ("Filtered to a hidden project") instead of looking empty.
@@ -394,7 +395,7 @@ stalled:
   sessions: 3     # more than this many agent sessions in the window without Done; 0 turns it off
 ```
 
-The churning rules read the engine's activity log (`.tracker/events.jsonl`), which is kept on this Mac only; on a
+The churning rules read the engine's activity log (`.tracker/events.jsonl`), which is kept on this computer only; on a
 fresh clone they start counting from then. All keys: [config.yml reference](/docs/reference/config/).
 
 **In the app**, Settings ▸ **Show stalled work in Needs you** (on by default) decides whether stalled issues count in
@@ -425,9 +426,10 @@ second. A merged PR whose checks passed (or that has none) and a PR closed witho
 then never again; a merged PR whose checks failed or still run is re-checked every 30 minutes until 24 hours after
 the merge. It only looks at PRs on open issues and on issues that reached Done in the last 7 days, runs at most 3
 `gh` calls at once, and backs off on errors and rate limits. Nothing is checked in the first 5 seconds after the
-engine starts, so the app can pass its setting first. The results are kept in `.tracker/ci.json` on this Mac (not in
-your issue files), so a restart doesn't check everything again. The engine finds `gh` on its PATH, or in
-`/opt/homebrew/bin`, `/usr/local/bin` or `~/.local/bin` (the app started at login has a short PATH).
+engine starts, so the app can pass its setting first. The results are kept in `.tracker/ci.json` on this computer (not
+in your issue files), so a restart doesn't check everything again. The engine finds `gh` on `PATH`, or in
+`/opt/homebrew/bin`, `/usr/local/bin` and `~/.local/bin` (macOS), or `%ProgramFiles%\GitHub CLI`,
+`%LOCALAPPDATA%\Programs\GitHub CLI`, `%USERPROFILE%\scoop\shims` and `%USERPROFILE%\.local\bin` (Windows).
 
 Without `gh`, or signed out, issues show no CI status and nothing else changes; the reason is in `/api/health`
 (see [Troubleshooting](/docs/maintain/troubleshooting/)). A link your `gh` can't read only affects that link.

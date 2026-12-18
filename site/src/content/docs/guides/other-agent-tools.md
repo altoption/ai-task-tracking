@@ -34,11 +34,11 @@ Each write records the agent's workspace (repo), branch and tool. The server wor
 
 1. Its working folder, when that is a project. Command-line tools such as Claude Code start servers in the
    folder you run them in.
-2. Otherwise (desktop apps start servers in `/` or your home folder): the first folder the tool shares as an
+2. Otherwise (desktop apps start servers in `/`, `C:\`, or your home folder): the first folder the tool shares as an
    MCP root that names a folder (`file:///` doesn't) (`roots/list`; Cursor's docs list roots support).
 3. Otherwise `AITT_WORKSPACE`: a folder path or a workspace name, set in the server's `env` in that tool's config.
    Names from roots and `AITT_WORKSPACE` are reduced to their last path segment without control characters.
-4. Otherwise the working folder's name (empty when the server runs in `/`).
+4. Otherwise the working folder's name (empty when the server runs in `/` or a drive root).
 
 The tool (`claude-code`, `codex`, `cursor`, `vscode`, `windsurf`, `gemini`, `claude-desktop`) is found from
 the server's parent processes and recorded as `client` in the issue's `touched_by`. For an unknown tool,
@@ -47,8 +47,8 @@ moving an issue to Done, Waiting, Canceled or Duplicate needs a `comment` in the
 
 ## Known limits
 
-- ChatGPT desktop runs MCP servers only through its bundled Codex agent
-  (`/Applications/ChatGPT.app/Contents/Resources/codex-cli/…/codex`), so its writes are recorded as client `codex`.
+- ChatGPT desktop runs MCP servers only through its bundled Codex agent (e.g.
+  `/Applications/ChatGPT.app/Contents/Resources/codex-cli/…/codex` on macOS), so its writes are recorded as client `codex`.
   Regular ChatGPT chats don't get these tools; ChatGPT says "tools aren't exposed in this session". Switch ChatGPT to
   **Work** and use the tracker there, not in a plain chat.
 - Claude Code shows the server's MCP instructions to the model. Other tools may not; that's why setup also
