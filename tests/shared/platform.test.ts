@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { envGet, hasWinScheme, isPathInside, openUrl, pathEquals, userHome } from '../../src/shared/platform'
+import { envGet, hasWinScheme, isPathInside, killProcessTree, openUrl, pathEquals, userHome } from '../../src/shared/platform'
 import { atomicCreate, renameAtomic } from '../../src/store/atomic'
 import { docsAssetMap, uiAssetMap } from '../../src/server/uiAssets'
 import { filesOfPatch } from '../../src/engine/prdiff'
@@ -62,6 +62,29 @@ describe('platform helpers', () => {
     expect(await openUrl('javascript:alert(1)')).toBe(1)
     expect(await openUrl('C:\\Windows\\System32\\calc.exe')).toBe(1)
     expect(await openUrl('http://127.0.0.1:7477/\r\n')).toBe(1)
+  })
+
+  test('killProcessTree runs taskkill /T /F /PID before kill on Windows and only kill on POSIX', async () => {
+    const steps: string[] = []
+    await killProcessTree(
+      { pid: 4321, kill: () => steps.push('kill'), exited: Promise.resolve(0) },
+      { win: true, runTaskkill: async (cmd) => { steps.push(`taskkill:${cmd.slice(1).join(' ')}`) } },
+    )
+    expect(steps).toEqual(['taskkill:/T /F /PID 4321', 'kill'])
+
+    const posixSteps: string[] = []
+    await killProcessTree(
+      { pid: 4321, kill: () => posixSteps.push('kill') },
+      { win: false, runTaskkill: async () => { posixSteps.push('taskkill') } },
+    )
+    expect(posixSteps).toEqual(['kill'])
+
+    const fallbackSteps: string[] = []
+    await killProcessTree(
+      { pid: 99, kill: () => fallbackSteps.push('kill') },
+      { win: true, runTaskkill: async () => { throw new Error('boom') } },
+    )
+    expect(fallbackSteps).toEqual(['kill'])
   })
 })
 

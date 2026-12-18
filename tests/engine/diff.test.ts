@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { baseOf, branchDiff, buildGitEnv, parseNumstat, PASS_ENV, plausibleBranch, runGit, safeConfig, splitPatch } from '../../src/engine/diff'
 import { IS_WIN } from '../../src/shared/platform'
+import { rmTemp } from './helpers'
 
 // Isolate from the user's git config.
 process.env.GIT_CONFIG_GLOBAL = IS_WIN ? 'NUL' : '/dev/null'
@@ -41,7 +42,7 @@ beforeAll(async () => {
   await git(repo, 'commit', '-q', '-m', 'later on main')
   await git(repo, 'branch', 'same-as-main')
 })
-afterAll(async () => { await rm(scratch, { recursive: true, force: true }) })
+afterAll(async () => { await rmTemp(scratch) })
 
 describe('pure parts', () => {
   test('parseNumstat reads counts, binaries and renames', () => {
@@ -116,7 +117,7 @@ describe('branchDiff', () => {
     expect(Buffer.byteLength(r.out)).toBeLessThanOrEqual(64)
   })
   test('a hanging git is stopped by the timeout', async () => {
-    const slow = await runGit(repo, ['-c', 'alias.slow=!sleep 5', 'slow'], { timeoutMs: 200 })
+    const slow = await runGit(repo, ['-c', 'alias.slow=!sleep 2', 'slow'], { timeoutMs: 200 })
     expect(slow.ok).toBe(false)
     expect(slow.err).toContain('timed out')
   })

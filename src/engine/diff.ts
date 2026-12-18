@@ -8,7 +8,7 @@
  * takes a path or a ref from a request.
  */
 
-import { envGet, IS_WIN } from '../shared/platform'
+import { envGet, IS_WIN, killProcessTree } from '../shared/platform'
 
 /** Config that, set in a repo, would make the commands below run something. Command-line `-c` outranks repo config. */
 export const safeConfig = (win = IS_WIN): string[] => [
@@ -60,18 +60,21 @@ export async function runGit(dir: string, args: string[], opts: { timeoutMs?: nu
       for (;;) {
         const { done, value: c } = await reader.read()
         if (done) break
-        if (size + c.length > maxBytes) { chunks.push(c.subarray(0, maxBytes - size)); truncated = true; p.kill(); void reader.cancel(); break }
+        if (size + c.length > maxBytes) { chunks.push(c.subarray(0, maxBytes - size)); truncated = true; await killProcessTree(p); void reader.cancel(); break }
         chunks.push(c); size += c.length
       }
-      const err = await new Response(p.stderr).text().catch(() => '')
+      const err = truncated ? '' : await new Response(p.stderr).text().catch(() => '')
       await p.exited
       return { out: Buffer.concat(chunks).toString('utf8'), err, truncated }
     }
-    const timedOut = new Promise<'timeout'>((resolve) => { timer = setTimeout(() => { p.kill(); resolve('timeout') }, timeoutMs) })
+    const timedOut = new Promise<'timeout'>((resolve) => { timer = setTimeout(() => resolve('timeout'), timeoutMs) })
     const done = read()
     done.catch(() => {})
     const res = await Promise.race([done, timedOut])
-    if (res === 'timeout') return { ok: false, out: '', err: `git ${args[0]} timed out after ${timeoutMs} ms`, truncated: false }
+    if (res === 'timeout') {
+      await killProcessTree(p)
+      return { ok: false, out: '', err: `git ${args[0]} timed out after ${timeoutMs} ms`, truncated: false }
+    }
     return { ok: res.truncated || p.exitCode === 0, out: res.out, err: res.err.trim(), truncated: res.truncated }
   } catch (e) {
     return { ok: false, out: '', err: e instanceof Error ? e.message : String(e), truncated: false }

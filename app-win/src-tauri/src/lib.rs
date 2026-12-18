@@ -280,7 +280,7 @@ pub fn apply_settings(app: &AppHandle) {
         if let Some(notifier) = n.as_ref() {
             notifier.apply();
         }
-    }
+    };
 }
 
 pub fn refresh_tray_needs_you(app: &AppHandle) {
@@ -488,7 +488,7 @@ async fn notify_stalled(app: &AppHandle, fresh_ids: Vec<String>) {
         if let Some(notifier) = n.as_ref() {
             notifier.note_stalled(notes);
         }
-    }
+    };
 }
 
 // ---------- Deep Links & First Run ----------

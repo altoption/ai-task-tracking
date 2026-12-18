@@ -94,3 +94,40 @@ export async function openUrl(url: string): Promise<number> {
     return 1
   }
 }
+
+export interface KillableProcess {
+  pid: number
+  kill(): void
+  exited?: Promise<unknown>
+}
+
+function waitBounded(p: Promise<unknown>, ms: number): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  return Promise.race([
+    p.then(() => {}, () => {}),
+    new Promise<void>((r) => { timer = setTimeout(r, ms) }),
+  ]).finally(() => clearTimeout(timer))
+}
+
+/** Kill a spawned process and (on Windows) its descendant tree so hooks/ssh release handles. */
+export async function killProcessTree(
+  p: KillableProcess,
+  opts: { win?: boolean; runTaskkill?: (cmd: string[]) => Promise<void> } = {},
+): Promise<void> {
+  const win = opts.win ?? IS_WIN
+  if (win && p.pid > 0) {
+    const sysRoot = envGet(process.env, 'SYSTEMROOT', 'win32')
+    const taskkill = sysRoot ? win32.join(sysRoot, 'System32', 'taskkill.exe') : 'taskkill.exe'
+    const cmd = [taskkill, '/T', '/F', '/PID', String(p.pid)]
+    try {
+      if (opts.runTaskkill) {
+        await opts.runTaskkill(cmd)
+      } else {
+        const tk = Bun.spawn(cmd, { stdin: 'ignore', stdout: 'ignore', stderr: 'ignore' })
+        await waitBounded(tk.exited, 3000)
+      }
+    } catch {}
+  }
+  try { p.kill() } catch {}
+  if (win && p.exited) await waitBounded(p.exited, 500)
+}

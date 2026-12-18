@@ -4,7 +4,7 @@
  * HTTP server applies it on those UI endpoints only. MCP tools and `/api/tool/*` never look at it, and direct reads
  * (one issue, one project) still answer.
  */
-import { isAbsolute, relative, sep } from 'node:path'
+import { isAbsolute, relative } from 'node:path'
 import type { Issue, LabelDef, Project } from '../model'
 import type { FeedEvent } from './eventlog'
 import { writerWorkspaces } from './queries'
@@ -81,7 +81,7 @@ export function inHiddenFolder(s: Store, path: string): boolean {
   const hidden = hiddenSlugs(s)
   if (!hidden.size) return false
   const rel = isAbsolute(path) ? relative(s.root, path) : path
-  const parts = rel.split(sep)
+  const parts = rel.split(/[\\/]/)
   return parts[0] === 'projects' && parts.length > 2 && hidden.has(parts[1]!)
 }
 

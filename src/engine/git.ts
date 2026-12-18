@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import type { Actor } from '../model'
-import { envGet } from '../shared/platform'
+import { envGet, killProcessTree } from '../shared/platform'
 import { GITIGNORE_LINES, TEMP_NAME } from '../store/atomic'
 import { ensureGitignoreLine } from '../store/metaFiles'
 import type { FeedEvent } from './eventlog'
@@ -97,12 +97,15 @@ export function startGit(store: Store, opts: { commitDelayMs: number; pushDelayM
       })
       // Race the output against the timer: a killed git can leave a grandchild (hook, ssh) holding the pipes open.
       const timedOut = new Promise<'timeout'>((resolve) => {
-        timer = setTimeout(() => { p.kill(); resolve('timeout') }, timeout)
+        timer = setTimeout(() => resolve('timeout'), timeout)
       })
       const done = Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited])
       done.catch(() => {})
       const res = await Promise.race([done, timedOut])
-      if (res === 'timeout') return { ok: false, out: '', err: `git ${args[0]} timed out after ${timeout} ms` }
+      if (res === 'timeout') {
+        await killProcessTree(p)
+        return { ok: false, out: '', err: `git ${args[0]} timed out after ${timeout} ms` }
+      }
       const [out, err] = res
       return { ok: p.exitCode === 0, out: out.trim(), err: err.trim() }
     } catch (e) {
