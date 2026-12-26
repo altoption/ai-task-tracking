@@ -41,79 +41,86 @@ let mode = 'flow'
 pick.add(new Option('All 12 tasks', ''))
 for (const t of tasks) pick.add(new Option(t[3].join(' · '), taskId(t)))
 
+// Layout follows https://observablehq.com/@d3/sankey/2. Aggregate leaves
+// into one weighted link per parent/child pair, retaining task IDs for tracing.
+const layout = window.chartLayout
 function sankey() {
   const small = mobile.matches
   const width = small ? 340 : 1160
-  const height = small ? 410 : 510
-  const xs = small ? [3, 73, 148, 232] : [4, 268, 536, 806]
-  const unit = small ? 13 : 20
-  const positions = new Map()
-  let bars = '', links = ''
-  columns.forEach((column, depth) => {
-    const x = xs[depth]
-    bars += label(x, 13, ['QBRs', 'AI EPICS', 'STORIES', 'TASKS'][depth], 'tag')
-    const gap = (height - 32 - tasks.length * unit) / column.length
-    let y = 32 + gap / 2
-    for (const node of column) {
-      const group = members(node)
-      const h = group.length * unit
-      const tone = depth ? color(group[0]) : '#edf3e7'
-      positions.set(node, {x, y, group})
-      bars += '<g data-path="'+pathIds(node)+'" style="--tone:'+tone+'">'
-      bars += '<rect x="'+x+'" y="'+y+'" width="5" height="'+h+'" fill="'+tone+'"/>'
-      bars += '<rect x="'+x+'" y="'+(y+h/2-14)+'" width="'+((xs[depth+1]||width)-x)+'" height="28" fill="transparent"/>'
-      const mid = y + h/2
-      if (small && depth === 3) {
-        bars += label(x+10,mid-2,node[0],'tag') + label(x+10,mid+11,shortTitles[tasks.indexOf(group[0])])
-      } else if (small) bars += label(x+9, mid+4, node[0], 'tag')
-      else if (depth === 3) bars += label(x+14,mid+5,node[0],'tag') + label(x+83,mid+5,node[1])
-      else bars += label(x+14,mid-6,node[0]+' · '+group.length,'tag') + label(x+14,mid+14,node[1])
-      bars += '</g>'
-      y += h + gap
+  const height = small ? 432 : 520
+  const nodes = columns.flat().map(row => ({row, id: row[0]}))
+  const links = columns.slice(1).flatMap((column, depth) => column.map(row => {
+    const group = members(row)
+    return {source:group[0][depth][0], target:row[0], value:group.length}
+  }))
+  layout.sankey().nodeId(n => n.id).nodeWidth(small ? 5 : 9)
+    .nodeSort(null).nodePadding(small ? 17 : 20)
+    .extent([[2,34],[small ? 235 : 817,height-12]])({nodes,links})
+
+  const curve = layout.sankeyLinkHorizontal()
+  const tone = n => n.depth ? color(members(n.row)[0]) : '#dceee3'
+  const headings = ['QBRs','AI EPICS','STORIES','TASKS'].map((text,depth) =>
+    label(nodes.find(n=>n.depth===depth).x0,14,text,'tag')).join('')
+  const ribbons = links.map(({source,target,width,index},i) => {
+    const gradient = '<linearGradient gradientUnits="userSpaceOnUse" x1="'+source.x1+'" x2="'+target.x0+'" id="band'+index+'"><stop stop-color="'+tone(source)+'"/><stop offset="1" stop-color="'+tone(target)+'"/></linearGradient>'
+    return gradient + '<path class="ribbon" data-path="'+pathIds(target.row)+'" fill="none" stroke="url(#band'+index+')" stroke-width="'+width+'" d="'+curve(links[i])+'"/>'
+  }).join('')
+  const bars = nodes.map(n => {
+    const {x0,x1,y0,y1,row,depth,value} = n
+    const mid = (y0+y1)/2
+    const x = x1 + (small ? 5 : 10)
+    let text
+    if (small && depth === 3) {
+      text = label(x,mid-2,n.id,'tag') + label(x,mid+11,shortTitles[tasks.indexOf(members(row)[0])])
+    } else if (small) {
+      text = label(x,mid+4,n.id,'tag')
+    } else if (depth === 3) {
+      text = label(x,mid+5,n.id,'tag') + label(x+68,mid+5,row[1])
+    } else {
+      text = label(x,mid-6,n.id+' · '+value,'tag') + label(x,mid+14,row[1])
     }
-  })
-  // One equal-width stripe per task, contiguous within each parent.
-  for (const t of tasks) for (let d=0; d<3; d++) {
-    const from = positions.get(t[d]), to = positions.get(t[d+1])
-    const y1 = from.y + unit*(from.group.indexOf(t)+.5)
-    const y2 = to.y + unit*(to.group.indexOf(t)+.5)
-    const mid = (from.x + to.x)/2
-    links += '<path class="ribbon" data-path="'+taskId(t)+'" fill="none" stroke="'+color(t)+'" stroke-width="'+unit+'" d="M'+(from.x+5)+' '+y1+' C'+mid+' '+y1+' '+mid+' '+y2+' '+to.x+' '+y2+'"/>'
-  }
-  return '<svg aria-hidden="true" class="'+(small?'mobile':'wide')+'" viewBox="0 0 '+width+' '+height+'">'+links+bars+'</svg>'
+    return '<g data-path="'+pathIds(row)+'" style="--tone:'+tone(n)+'">'+
+      '<rect x="'+x0+'" y="'+y0+'" width="'+(x1-x0)+'" height="'+(y1-y0)+'" fill="'+tone(n)+'"/>'+
+      '<rect x="'+x0+'" y="'+(mid-14)+'" width="'+(small ? 70 : 230)+'" height="28" fill="transparent"/>'+text+'</g>'
+  }).join('')
+  return '<svg aria-hidden="true" class="'+(small?'mobile':'wide')+'" viewBox="0 0 '+width+' '+height+'">'+headings+ribbons+bars+'</svg>'
+}
+
+function radialBars(groups) {
+  const step = 2*Math.PI/(1+Math.max(...groups.map(n=>members(n).length)))
+  const arc = layout.arc().cornerRadius(4).padAngle(.02)
+  return groups.map((node,i) => {
+    const r = 211-i*42
+    return label(187,245-r,node[0],'tag') + members(node).map((t,j) => {
+      const path = arc({innerRadius:r-16,outerRadius:r+16,startAngle:j*step,endAngle:(j+1)*step})
+      return '<path transform="translate(240 240)" data-path="'+taskId(t)+'" fill="'+color(t)+'" d="'+path+'"/>'
+    }).join('')
+  }).join('')
+}
+
+function packedStories(groups) {
+  const root = layout.hierarchy({children:groups.map(row=>({
+    row, children:members(row).map(task=>({task}))
+  }))}).count()
+  layout.pack().size([480,480]).padding(18)(root)
+  return root.descendants().slice(1).map(({data,x,y,r}) => {
+    const t = data.task
+    const row = t ? t[3] : data.row
+    const tone = color(t || members(row)[0])
+    return '<g data-path="'+pathIds(row)+'"><circle cx="'+x+'" cy="'+y+'" r="'+r+
+      '" fill="'+tone+'" fill-opacity="'+(t ? .38 : .06)+'" stroke="'+tone+'"/>'+
+      label(x-21,t ? y+4 : y-r+8,row[0],t?'id':'tag')+'</g>'
+  }).join('')
 }
 
 function summary() {
   const radial = mode === 'radial'
   const groups = [...columns[radial ? 1 : 2]].sort((a,b) => members(b).length - members(a).length)
-  let marks = '', list = ''
-  // Each story encloses one to three equally sized task circles.
-  const centers = [[134,122],[353,122],[148,310],[338,310],[68,423],[413,423]]
-  groups.forEach((node, i) => {
+  const marks = radial ? radialBars(groups) : packedStories(groups)
+  const list = groups.map(node => {
     const group = members(node)
-    const tone = color(group[0])
-    list += '<button data-path="'+pathIds(node)+'"><b style="--tone:'+tone+'">'+node[0]+'</b>'+node[1]+' · '+group.length+'</button>'
-    if (radial) {
-      const r = 211-i*42
-      const circumference = Math.PI*2*r
-      marks += label(187,245-r,node[0],'tag')
-      group.forEach((t,j) => {
-        const segment = circumference/6
-        marks += '<circle class="slice" data-path="'+taskId(t)+'" cx="240" cy="240" r="'+r+'" fill="none" stroke="'+tone+'" stroke-width="31" stroke-dasharray="'+(segment-4)+' '+circumference+'" transform="rotate('+(-90+j*60)+' 240 240)"/>'
-      })
-    } else {
-      const [x,y] = centers[i]
-      const radius = [0,44,77,88][group.length]
-      marks += '<circle data-path="'+pathIds(node)+'" cx="'+x+'" cy="'+y+'" r="'+radius+'" stroke="'+tone+'" fill="'+tone+'" fill-opacity=".07"/>'
-      marks += label(x-18,y-radius-6,node[0],'tag')
-      group.forEach((t,j) => {
-        const angle = j*2*Math.PI/group.length + (group.length===3 ? -Math.PI/2 : 0)
-        const offset = [0,0,36,42][group.length]
-        const cx=x+Math.cos(angle)*offset, cy=y+Math.sin(angle)*offset
-        marks += '<g data-path="'+taskId(t)+'"><circle cx="'+cx+'" cy="'+cy+'" r="33" fill="'+tone+'" fill-opacity=".35"/>'+label(cx-21,cy+4,taskId(t),'id')+'</g>'
-      })
-    }
-  })
+    return '<button data-path="'+pathIds(node)+'"><b style="--tone:'+color(group[0])+'">'+node[0]+'</b>'+node[1]+' · '+group.length+'</button>'
+  }).join('')
   return '<div class="summary"><svg aria-hidden="true" viewBox="0 0 480 480">'+marks+'</svg><div>'+list+'</div></div>'
 }
 
@@ -148,6 +155,12 @@ for (const b of document.querySelectorAll('[data-mode]')) b.onclick = () => {
   mode = b.dataset.mode
   renderFlow()
 }
+plot.onpointerover = event => {
+  if (event.pointerType === 'mouse' && !pick.value) {
+    trace(event.target.closest('[data-path]')?.dataset.path || '')
+  }
+}
+plot.onpointerleave = () => trace(pick.value)
 plot.onclick = event => {
   const ids = event.target.closest('[data-path]')?.dataset.path || ''
   if (ids && ![...pick.options].some(o=>o.value===ids)) return

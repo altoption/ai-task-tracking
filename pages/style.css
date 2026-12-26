@@ -84,3 +84,5 @@ output{text-align:left;min-height:3em}
 
 #plot .mobile{max-width:480px;margin:auto}
 #plot .mobile text:not(.tag){font-size:11px}
+#plot .summary svg .tag{stroke:#101713;stroke-width:4;paint-order:stroke}
+#plot .summary svg .id{font-size:12px}
