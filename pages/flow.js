@@ -26,8 +26,25 @@ for (const goal of plan) for (const epic of goal[2]) for (const story of epic[3]
     tasks.push([goal, epic, story, [id, title]])
   }
 }
+// Each milestone records how many tasks have closed, in display order.
+// Performance outcomes are fictional review results, independent of task counts.
+const milestones = [
+  [1, 0, 'Maya · Product lead', 'Sets two goals for Q3. Follow the work with the timeline.', [0,1]],
+  [2, 1, 'Codex · Agent', 'Reproduces the checkout crash and writes a failing test.', [1,2]],
+  [3, 3, 'Claude Code · Agent', 'Fixes cart totals and prepares a pull request.', [3,4]],
+  [4, 4, 'Eli · Engineer', 'Pauses the merge to check whether a retry can double-charge a customer.', [4]],
+  [5, 5, 'Cursor + Codex · Agents', 'Run keyboard and browser checks against the fix.', [5,6]],
+  [6, 7, 'Codex · Agent', 'Attaches test evidence to the release review.', [7]],
+  [7, 8, 'Eli · Engineer', 'Confirms release time fell from 4 days to 2. First goal met.', [8]],
+  [8, 9, 'Gemini CLI · Agent', 'Flags disputed charges for human review.', [9]],
+  [9, 9, 'Sam · Support lead', 'Keeps charge disputes with people and approves routine refunds for AI.', [9,10]],
+  [10, 10, 'Gemini CLI · Agent', 'Adds policy citations to automated refund replies.', [10]],
+  [11, 11, 'Cursor · Agent', 'Updates the help article from resolved cases.', [11]],
+  [12, 12, 'Sam · Support lead', 'Audits 100 tickets. Agents resolved 83 without a handoff.', []],
+  [13, 12, 'Maya · Product lead', 'Closes Q3. Release time halved and AI resolved 83% of tickets.', []]
+]
 const shortTitles = ['Group reports','Repro crash','Write test','Fix totals','Open PR','Run tests','Check keys','Post evidence','Sort refunds','Flag disputes','Cite policy','Update docs']
-const agents = ['Claude Code','Codex','Codex','Claude Code','Claude Code','Codex','Cursor','Codex','Gemini CLI','Claude Code','Gemini CLI','Cursor']
+const agents = ['Claude Code','Codex','Codex','Claude Code','Claude Code','Codex','Cursor','Codex','Gemini CLI','Sam · Support lead','Gemini CLI','Cursor']
 const columns = [0, 1, 2, 3].map(depth => [...new Set(tasks.map(t => t[depth]))])
 const plot = document.querySelector('#plot')
 const pick = document.querySelector('#pick')
@@ -61,8 +78,10 @@ function sankey() {
   const tone = n => n.depth ? color(members(n.row)[0]) : '#dceee3'
   const headings = ['QBRs','AI EPICS','STORIES','TASKS'].map((text,depth) =>
     label(nodes.find(n=>n.depth===depth).x0,14,text,'tag')).join('')
+  let pulses = ""
   const ribbons = links.map(({source,target,width,index},i) => {
     const gradient = '<linearGradient gradientUnits="userSpaceOnUse" x1="'+source.x1+'" x2="'+target.x0+'" id="band'+index+'"><stop stop-color="'+tone(source)+'"/><stop offset="1" stop-color="'+tone(target)+'"/></linearGradient>'
+    pulses += '<path class="pulse" data-pulse="'+pathIds(target.row)+'" fill="none" d="'+curve(links[i])+'"/>'
     return gradient + '<path class="ribbon" data-path="'+pathIds(target.row)+'" fill="none" stroke="url(#band'+index+')" stroke-width="'+width+'" d="'+curve(links[i])+'"/>'
   }).join('')
   const bars = nodes.map(n => {
@@ -79,11 +98,14 @@ function sankey() {
     } else {
       text = label(x,mid-6,n.id+' · '+value,'tag') + label(x,mid+14,row[1])
     }
+    if (depth === 3) {
+      text += '<text class="status" x="'+(small ? 337 : 1146)+'" y="'+(mid+5)+'" text-anchor="end"></text>'
+    }
     return '<g data-path="'+pathIds(row)+'" style="--tone:'+tone(n)+'">'+
       '<rect x="'+x0+'" y="'+y0+'" width="'+(x1-x0)+'" height="'+(y1-y0)+'" fill="'+tone(n)+'"/>'+
       '<rect x="'+x0+'" y="'+(mid-14)+'" width="'+(small ? 70 : 230)+'" height="28" fill="transparent"/>'+text+'</g>'
   }).join('')
-  return '<svg aria-hidden="true" class="'+(small?'mobile':'wide')+'" viewBox="0 0 '+width+' '+height+'">'+headings+ribbons+bars+'</svg>'
+  return '<svg aria-hidden="true" class="'+(small?'mobile':'wide')+'" viewBox="0 0 '+width+' '+height+'">'+headings+ribbons+pulses+bars+'</svg>'
 }
 
 function radialBars(groups) {
@@ -150,6 +172,7 @@ function renderFlow() {
   for (const b of document.querySelectorAll('[data-mode]')) b.setAttribute('aria-pressed',String(b.dataset.mode===mode))
   plot.innerHTML = mode==='flow' ? sankey() : summary()
   trace(pick.value)
+  paintProgress()
 }
 for (const b of document.querySelectorAll('[data-mode]')) b.onclick = () => {
   mode = b.dataset.mode
@@ -173,5 +196,74 @@ for (const column of columns.slice(0,3)) for (const node of column) {
 }
 pick.onchange = () => trace(pick.value)
 mobile.addEventListener('change',renderFlow)
+
+const flow = document.querySelector('#flow')
+const stage = document.querySelector('#stage')
+const timeline = document.querySelector('#timeline')
+const last = milestones.length - 1
+const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+timeline.max = last
+let step = 0
+
+function paintProgress() {
+  const [week, count, actor, update, active] = milestones[step]
+  const goals = week === 13 ? 2 : week >= 7 ? 1 : 0
+  document.querySelector('#week').textContent = 'Week ' + week + ' / 13'
+  document.querySelector('#actor').textContent = actor
+  document.querySelector('#update').textContent = update
+  document.querySelector('#score').textContent = count + '/12 tasks · ' + goals + '/2 goals'
+  timeline.value = step
+  timeline.setAttribute('aria-valuetext','Week '+week+'. '+actor+'. '+update)
+  const live = active.map(i=>taskId(tasks[i]))
+  const done = tasks.slice(0,count).map(taskId)
+  for (const path of plot.querySelectorAll('[data-pulse]')) {
+    path.classList.toggle('running',live.some(id=>path.dataset.pulse.includes(id)))
+  }
+  for (const mark of plot.querySelectorAll('[data-path]')) {
+    const ids = mark.dataset.path.split(' ')
+    const finished = ids.filter(id=>done.includes(id)).length
+    const working = ids.some(id=>live.includes(id))
+    const isGoal = mark.dataset.path === pathIds(plan[0]) || mark.dataset.path === pathIds(plan[1])
+    const complete = isGoal ? (mark.dataset.path===pathIds(plan[0]) ? goals>=1 : goals===2) : finished===ids.length
+    mark.classList.toggle('working', working)
+    mark.classList.toggle('complete', complete)
+    const status = mark.querySelector('.status')
+    if (status) status.textContent = complete ? '✓' : working ? '●' : '·'
+    const tag = mark.querySelector('.tag')
+    if (tag && mode==='flow' && !status) {
+      const id = tag.textContent.split(' ')[0]
+      tag.textContent = id + (complete ? ' ✓' : mobile.matches ? '' : ' · '+finished+'/'+ids.length)
+    }
+  }
+}
+
+// Normal document scrolling drives the sticky scene. No wheel or touch interception.
+function distance() {
+  return flow.offsetHeight - stage.offsetHeight
+}
+function seek(value) {
+  step = Math.min(last,Math.max(0,value))
+  paintProgress()
+  if (distance()>100 && !reduced.matches) {
+    const top = window.scrollY + flow.getBoundingClientRect().top
+    window.scrollTo({top:top + step/last*distance(),behavior:'instant'})
+  }
+}
+function followScroll() {
+  const length = distance()
+  if (reduced.matches || length<100) return
+  const relative = -flow.getBoundingClientRect().top/length
+  const next = Math.round(Math.min(1,Math.max(0,relative))*last)
+  if (step!==next) {
+    step = next
+    paintProgress()
+  }
+}
+timeline.oninput = () => seek(Number(timeline.value))
+document.querySelector('#previous').onclick = () => seek(step-1)
+document.querySelector('#next').onclick = () => seek(step+1)
+window.addEventListener('scroll',followScroll,{passive:true})
+window.addEventListener('resize',followScroll)
+flow.hidden = false
 renderFlow()
-document.querySelector('#flow').hidden = false
+followScroll()
