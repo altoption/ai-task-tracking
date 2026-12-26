@@ -48,7 +48,7 @@ article{display:block;padding:24px 0}article p{font-size:17px}
 figcaption{font-size:14px;padding:16px 0}
 .links,.action{font-size:14px}.action{padding:12px 16px}
 }
-@media(max-width:390px){nav a:first-child{display:none}.hero .links{flex-direction:column}}
+@media(max-width:390px){header nav a:first-child{display:none}.hero .links{flex-direction:column}}
 #flow{padding:32px 0 44px;margin-bottom:52px;border-block:1px solid var(--line)}
 .flowbar,.inspect{display:flex;justify-content:space-between;align-items:center;gap:20px}
 .flowbar h2{font-size:clamp(30px,3vw,48px);letter-spacing:-.055em;margin:6px 0}
@@ -146,3 +146,4 @@ output{text-align:left;min-height:3em}
   #stage #guide::before{content:"Scroll to advance. ";color:var(--mint)}
 }
 @media(max-width:390px){#stage #guide{font-size:11px}}
+@media(max-width:480px){header nav a[href="#tour"]{display:none}}
