@@ -16,17 +16,19 @@
 <div class="links"><a class="action" href="#install">Get AI Task Tracking ↓</a><a href="#tour">Explore the app</a></div>
 </section>
 <section id="flow" aria-label="Example quarterly business review" hidden>
-<div class="flowbar">
-<div><small>Example company · Relay Works</small><h2>Q3 workstreams</h2></div>
+<div id="stage"><div class="flowbar">
+<div><small>Relay Works · Simulation</small><h2>Q3 workstreams</h2></div>
 <div class="views" aria-label="Workstream diagram">
 <button data-mode="flow" aria-pressed="true">Sankey</button>
 <button data-mode="radial" aria-pressed="false">Radial</button>
 <button data-mode="pack" aria-pressed="false">Circles</button>
 </div></div>
 <p id="guide"></p>
+<div class="ticker"><div><small id="week"></small><strong id="actor"></strong></div><div id="update"></div><b id="score"></b></div>
 <div id="plot"></div>
+<div class="scrub"><button id="previous" aria-label="Previous milestone">←</button><input id="timeline" type="range" aria-label="Quarterly milestones" min="0" value="0"><button id="next" aria-label="Next milestone">→</button><a href="#tour">Skip ↓</a></div>
 <div class="inspect"><label>Trace work <select id="pick"></select></label>
-<output id="trail" aria-live="polite"></output></div>
+<output id="trail" aria-live="polite"></output></div></div>
 </section>
 <section id="tour">
 <div class="views" aria-label="Product screenshots">
@@ -57,5 +59,6 @@
 </section></main>
 <footer><a href="https://altoption.github.io/">Nick Tulip / altoption ↗</a><a href="https://github.com/altoption/ai-task-tracking">Source · MIT ↗</a></footer>
 <script src="page.js"></script>
+<script src="layout.js"></script>
 <script src="flow.js"></script>
 </html>
