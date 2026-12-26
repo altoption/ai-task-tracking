@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI Task Tracking — One issue history across your coding agents</title>
+<meta name="description" content="Coordinate Claude Code, Codex and other MCP agents across the terminal, browser and desktop. Open source for macOS and Windows. Your issues live in local Git.">
+<link rel="icon" href="logo.svg">
+<link rel="stylesheet" href="style.css">
+<header><a class="brand" href="./"><img src="logo.svg" width="35" height="35" alt="">AI Task Tracking</a>
+<nav><a href="#tour">Tour</a><a href="#install">Install</a><a href="https://github.com/altoption/ai-task-tracking">GitHub ↗</a></nav></header>
+<main>
+<section class="hero">
+<svg aria-hidden="true" viewBox="0 0 1200 440" preserveAspectRatio="none" id="waves"></svg>
+<small>Open source &nbsp; / &nbsp; macOS + Windows</small>
+<h1>Different agents.<br><i>Same thread.</i></h1>
+<p>Start a fix in Claude Code. Pick it up in Codex. See who’s working, what’s blocked and which decisions need you.</p>
+<div class="links"><a class="action" href="#install">Get AI Task Tracking ↓</a><a href="#tour">Explore the app</a></div>
+</section>
+<section id="tour">
+<div class="views" aria-label="Product screenshots">
+<button aria-pressed="true" data-view="home">Home</button>
+<button aria-pressed="false" data-view="project">Project</button>
+<button aria-pressed="false" data-view="issue">Issue</button>
+</div>
+<figure><a href="home.png"><img src="home.png" alt="Home shows waiting decisions, active sessions and work ready to start"></a>
+<figcaption aria-live="polite">Spot a stalled issue, a failing check and a question from an agent in one view.</figcaption></figure>
+</section>
+<section class="story"><small>One issue / Three places</small>
+<h2>Close the chat.<br><i>Keep the work.</i></h2>
+<article><h3>01 &nbsp; Terminal</h3><div><h4>Leave the next agent a starting point.</h4><p>Ask Claude Code to reproduce a bug, record the failing test and flag the decision it needs. Open the issue from your terminal with <code>aitt open APP-42</code>.</p></div></article>
+<article><h3>02 &nbsp; Browser</h3><div><h4>See which fix unlocks the rest.</h4><p>Open the local dashboard alongside your editor. Follow sessions across repos and branches, check step dependencies and find work another agent can start while the fix is underway.</p></div></article>
+<article><h3>03 &nbsp; Desktop</h3><div><h4>Answer once. Switch agents.</h4><p>Open the request from the Mac menu bar or Windows tray. Reply on the issue. Answered requests come first when an agent asks what’s next. Start Codex in the repo and point it at the issue for the test, the decision and the next step.</p></div></article>
+</section>
+<section class="ownership"><small>Local by design</small><h2>Your history lives <i>in Git.</i></h2>
+<p>Issues and comments are Markdown and YAML files on your machine. The app commits changes locally. Back them up to a private GitHub repository if you choose.</p>
+<p>Claude Code, Codex CLI, Cursor, VS Code, Windsurf, Gemini CLI and Claude Desktop connect through the same MCP server. Each agent can read what the others recorded.</p>
+<a href="https://github.com/altoption/ai-task-tracking#use-with-other-agent-tools">Connect your agents ↗</a></section>
+<section id="install"><small>Get started</small><h2>Pick your <i>platform.</i></h2>
+<article><h3>macOS 13+</h3><div><h4>Install from Terminal</h4>
+<p>The installer builds from source when a verified Mac release is unavailable. For a source build, install Xcode Command Line Tools and Bun 1.4+ first.</p>
+<pre><code id="cmd">curl -fsSL https://raw.githubusercontent.com/altoption/ai-task-tracking/HEAD/install.sh | bash</code></pre>
+<div class="links"><button id="copy" class="action" aria-live="polite">Copy command</button><a href="https://github.com/altoption/ai-task-tracking/blob/main/install.sh">Inspect script ↗</a></div></div></article>
+<article><h3>Windows 10/11</h3><div><h4>Install for x64</h4><p>Choose the Windows x64 setup .exe under Assets. You’ll need WebView2. Early builds are unsigned and may show an unknown publisher warning.</p><a class="action" href="https://github.com/altoption/ai-task-tracking/releases/latest">Windows releases ↗</a></div></article>
+<article><h3>First run</h3><div><p>Choose a local folder and your first project. Connect the agents you use, restart their sessions and ask one to file your first issue.</p><a href="https://github.com/altoption/ai-task-tracking#try-a-handoff">Try a handoff ↗</a></div></article>
+</section></main>
+<footer><a href="https://altoption.github.io/">Nick Tulip / altoption ↗</a><a href="https://github.com/altoption/ai-task-tracking">Source · MIT ↗</a></footer>
+<script src="page.js"></script>
+</html>

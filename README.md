@@ -6,7 +6,7 @@ Claude Code is tracing a bug in one repo. Codex is writing tests in another. A t
 
 AI Task Tracking puts those answers on one local dashboard. Work from the **terminal**, open the board in your **browser**, or answer a question from the **Mac or Windows app**. Your agents read and update the same issues through MCP. You can close a chat and keep the work.
 
-[Install on macOS](#macos) · [Install on Windows](#windows-1011-x64) · [Try a handoff](#try-a-handoff) · [Connect your agents](#use-with-other-agent-tools) · [CLI reference](site/src/content/docs/reference/cli.md)
+[Product page ↗](https://altoption.github.io/ai-task-tracking/) · [Install on macOS](#macos) · [Install on Windows](#windows-1011-x64) · [Try a handoff](#try-a-handoff) · [Connect your agents](#use-with-other-agent-tools) · [CLI reference](site/src/content/docs/reference/cli.md)
 
 ![Home shows requests waiting for your decision, work in progress, ready tasks and live agent sessions](site/src/assets/screenshots/home.png)
 
