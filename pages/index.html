@@ -10,11 +10,23 @@
 <nav><a href="#tour">Tour</a><a href="#install">Install</a><a href="https://github.com/altoption/ai-task-tracking">GitHub ↗</a></nav></header>
 <main>
 <section class="hero">
-<svg aria-hidden="true" viewBox="0 0 1200 440" preserveAspectRatio="none" id="waves"></svg>
 <small>Open source &nbsp; / &nbsp; macOS + Windows</small>
-<h1>Different agents.<br><i>Same thread.</i></h1>
+<h1>Different agents. <i>Same thread.</i></h1>
 <p>Start a fix in Claude Code. Pick it up in Codex. See who’s working, what’s blocked and which decisions need you.</p>
 <div class="links"><a class="action" href="#install">Get AI Task Tracking ↓</a><a href="#tour">Explore the app</a></div>
+</section>
+<section id="flow" aria-label="Example quarterly business review" hidden>
+<div class="flowbar">
+<div><small>Example company · Relay Works</small><h2>Q3 workstreams</h2></div>
+<div class="views" aria-label="Workstream diagram">
+<button data-mode="flow" aria-pressed="true">Sankey</button>
+<button data-mode="radial" aria-pressed="false">Radial</button>
+<button data-mode="pack" aria-pressed="false">Circles</button>
+</div></div>
+<p id="guide"></p>
+<div id="plot"></div>
+<div class="inspect"><label>Trace work <select id="pick"></select></label>
+<output id="trail" aria-live="polite"></output></div>
 </section>
 <section id="tour">
 <div class="views" aria-label="Product screenshots">
@@ -45,4 +57,5 @@
 </section></main>
 <footer><a href="https://altoption.github.io/">Nick Tulip / altoption ↗</a><a href="https://github.com/altoption/ai-task-tracking">Source · MIT ↗</a></footer>
 <script src="page.js"></script>
+<script src="flow.js"></script>
 </html>

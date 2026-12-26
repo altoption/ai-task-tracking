@@ -1,19 +1,3 @@
-const waves = document.querySelector('#waves')
-for (const direction of [-1, 1]) {
-  const group = document.createElementNS(waves.namespaceURI, 'g')
-  for (let i = 0; i < 32; i++) {
-    const line = document.createElementNS(waves.namespaceURI, 'path')
-    const y = 200 + direction * (i * 5 - 75)
-    line.setAttribute('d', 'M-10 ' + y + ' Q120 ' + (420-y) + ' 345 ' + (y-80) +
-      ' H855 Q1080 ' + (420-y) + ' 1210 ' + y)
-    line.setAttribute('stroke', '#83dca9')
-    line.setAttribute('opacity', '.6')
-    line.setAttribute('fill', 'none')
-    group.append(line)
-  }
-  waves.append(group)
-}
-
 const captions = {
   home: 'Spot a stalled issue, a failing check and a question from an agent in one view.',
   project: 'See how work is grouped by status and which steps belong to each epic.',
