@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>aitt CLI reference and roadmap · AI Task Tracking</title>
+<meta name="description" content="Explore the aitt command line for macOS and Windows. Open issues, connect coding agents, run the local engine and see the proposed CLI roadmap.">
+<link rel="icon" href="../logo.svg">
+<link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="cli.css">
+<header><a class="brand" href="../"><img src="../logo.svg" width="35" height="35" alt="">AI Task Tracking</a>
+<nav><a href="../#install">Install</a><a href="#roadmap">Roadmap</a><a href="https://github.com/altoption/ai-task-tracking">GitHub ↗</a></nav></header>
+<main>
+<div class="intro">
+<small>macOS + Windows · v0.1.0</small>
+<h1>aitt <i>CLI reference</i></h1>
+<p>Open an issue from your terminal, connect your agents and run the local tracker. Start with <code>aitt</code> to print the command list.</p>
+</div>
+<div class="reference">
+<aside>
+<label for="filter">Find a command</label>
+<input id="filter" type="search" placeholder="Search commands or flags" autocomplete="off">
+<nav aria-label="Commands">
+<a href="#open">open</a><a href="#docs">docs</a><a href="#setup">setup</a>
+<a href="#guidance">guidance</a><a href="#mcp">mcp</a><a href="#serve">serve</a>
+<a href="#bench">bench</a><a href="#version">--version</a><a href="#uninstall">uninstall</a>
+</nav>
+<span id="empty" hidden>No matches. Try “agent” or “backup”.</span>
+<a class="future" href="#roadmap">Proposed roadmap ↓</a>
+</aside>
+<div id="entries">
+<section id="open">
+<small>01 / Navigation</small><h2>aitt open</h2>
+<p>Jump from an agent’s reply to the issue it worked on. The CLI tries the desktop app first, then falls back to a local browser link if the app link cannot open.</p>
+<pre><code>aitt open ATT-42</code></pre>
+<p>Replace <code>ATT-42</code> with your issue ID. You can also pass a project slug, an app link or a local tracker URL.</p>
+<details><summary>Project and link examples</summary>
+<p>Open a project by slug.</p><pre><code>aitt open website</code></pre>
+<p>Use the project prefix if the slug looks like an issue ID.</p><pre><code>aitt open project/phase-2</code></pre>
+<p>Follow a link from an MCP result.</p><pre><code>aitt open aitt://issue/ATT-42</code></pre>
+<pre><code>aitt open "http://127.0.0.1:7477/#/issue/ATT-42"</code></pre>
+<p>Start a new issue in the app. You fill in the details there.</p><pre><code>aitt open aitt://new</code></pre>
+</details></section>
+<section id="docs">
+<small>02 / Navigation</small><h2>aitt docs</h2>
+<p>Open the documentation served by your running engine. The CLI checks local engine health before opening the browser.</p>
+<pre><code>aitt docs</code></pre>
+<p>If the engine is offline, open the desktop app and try again. The default address is <code>http://127.0.0.1:7477/docs/</code>.</p>
+</section>
+<section id="setup">
+<small>03 / Configuration</small><h2>aitt setup</h2>
+<p>Choose a data folder, create your first project and connect agent clients. Rerun setup when you add a tool. Review the options before changing your configuration.</p>
+<pre><code>aitt setup --help</code></pre>
+<p>For example, register Codex and Cursor during setup. Restart their sessions afterward so they load the MCP server.</p>
+<pre><code>aitt setup --connect codex,cursor</code></pre>
+<details><summary>Setup flags and client names</summary>
+<dl>
+<dt>--home &lt;dir&gt;</dt><dd>Choose the data folder. Defaults to AITT_HOME or ~/AITaskTracking.</dd>
+<dt>--project &lt;name&gt;</dt><dd>Create the first project if the folder has none.</dd>
+<dt>--connect &lt;tools&gt;</dt><dd>Comma-separated client IDs are codex, chatgpt, cursor, vscode, windsurf, gemini and claude-desktop. Use --no-connect to skip these clients.</dd>
+<dt>--no-mcp</dt><dd>Skip registering the MCP server with Claude Code. Other clients use --connect.</dd>
+<dt>--no-skill</dt><dd>Skip the Claude Code skill.</dd>
+<dt>--claude-md</dt><dd>Add the tracking instruction to your user CLAUDE.md. Use --no-claude-md to skip.</dd>
+<dt>--backup &lt;owner/name&gt;</dt><dd>Set up a private GitHub backup with gh. Use --no-backup to skip.</dd>
+<dt>--no-link</dt><dd>Skip adding aitt to your PATH.</dd>
+<dt>--binary &lt;path&gt;</dt><dd>Choose which aitt executable to register.</dd>
+<dt>--yes, -y</dt><dd>Accept defaults without questions. This can connect detected clients. Backup and the CLAUDE.md line are off by default.</dd>
+</dl></details>
+</section>
+<section id="guidance">
+<small>04 / Agent instructions</small><h2>aitt guidance</h2>
+<p>Print the issue-tracking instructions for an agent. Review the text in the terminal before adding it to your project’s agent rules.</p>
+<pre><code>aitt guidance</code></pre>
+<p>For Cursor, print the rule with its Markdown metadata. This writes to standard output. You choose where to save it.</p>
+<pre><code>aitt guidance --cursor</code></pre>
+</section>
+<section id="mcp">
+<small>05 / Agent connection</small><h2>aitt mcp</h2>
+<p>Bridge an MCP client to the local engine over standard input and output. Your agent client normally starts this process. If you run it in a terminal, it waits for protocol messages.</p>
+<pre><code>aitt mcp</code></pre>
+<p>Use <a href="#setup">setup</a> to register clients. Agents can use <a href="https://github.com/altoption/ai-task-tracking/tree/main/src/tools">MCP tools</a> to search, edit and comment on issues. Those operations have no direct CLI commands in this version.</p>
+</section>
+<section id="serve">
+<small>06 / Local engine</small><h2>aitt serve</h2>
+<p>Start the local HTTP server in the foreground. The desktop app normally runs the engine for you. Avoid starting a second engine on the same data folder or port.</p>
+<pre><code>aitt serve</code></pre>
+<p>The engine initializes a missing configuration and prints its local address. <code>AITT_HOME</code> selects the data directory. <code>AITT_PORT</code> overrides the configured port. Press Ctrl+C to stop the foreground process.</p>
+</section>
+<section id="bench">
+<small>07 / Diagnostics</small><h2>aitt bench</h2>
+<p>Measure how long it takes to generate, open, snapshot and search a temporary tracker. Supply a positive whole number of synthetic issues.</p>
+<pre><code>aitt bench 100</code></pre>
+<p>The output includes timings in milliseconds and the snapshot size. The benchmark removes its temporary folder when it finishes.</p>
+</section>
+<section id="version">
+<small>08 / Diagnostics</small><h2>aitt --version</h2>
+<p>Print the installed version. Include this value when reporting a problem.</p>
+<pre><code>aitt --version</code></pre>
+<p>For the command list, run <code>aitt</code> by itself. In v0.1.0, global <code>--help</code> prints usage but exits with code 2.</p>
+</section>
+<section id="uninstall">
+<small>09 / Removal</small><h2>aitt uninstall</h2>
+<p>Remove the app and its login, PATH and agent registrations. The data folder stays on disk. Inspect the options first.</p>
+<pre><code>aitt uninstall --help</code></pre>
+<p>Running <code>aitt uninstall</code> prompts for confirmation in a terminal. Use <code>--app &lt;path&gt;</code> to identify a specific installation. The <code>--yes</code> flag skips confirmation.</p>
+</section>
+<section id="roadmap">
+<small>Proposed · No release dates</small>
+<h2>CLI <i>roadmap</i></h2>
+<p>These commands are proposals. They aren’t available in v0.1.0. The goal is to let people and scripts work with the same issues and rules as agents.</p>
+<ol>
+<li><h3>See what needs you</h3><p>Check the queue, read an issue or find a blocker without leaving the terminal. Start with consistent help, exit codes and JSON output on macOS and Windows.</p><code>status · next · inbox · list · show · search · tree · projects · doctor</code></li>
+<li><h3>Manage issues</h3><p>Create issues, add evidence, set dependencies and close work with a completion note. Support bulk edits and input from pipes.</p><code>create · start · comment · block · done · epic · project · milestone</code></li>
+<li><h3>Coordinate agents</h3><p>See which session owns a task, avoid duplicate claims and pass the next agent the decision and supporting evidence.</p><code>agents · sessions · activity · claim · handoff · answer · review · stalled</code></li>
+<li><h3>Follow live work</h3><p>Watch one project or agent, or see only the decisions waiting for you. Explore an interactive terminal dashboard.</p><code>watch · tui</code></li>
+<li><h3>Automate workflows</h3><p>Connect reports and CI jobs with stable machine-readable output, data import and export, and shell completion.</p><code>export · import · completion</code></li>
+<li><h3>Measure outcomes</h3><p>Trace tasks to quarterly goals. Compare delivery time, blocked time and human interventions, then record whether the business outcome was achieved.</p><code>goals · progress · report · metrics</code></li>
+</ol>
+</section>
+</div></div>
+</main>
+<footer><a href="../">← AI Task Tracking</a><a href="https://github.com/altoption/ai-task-tracking/blob/main/src/cli.ts">CLI source ↗</a></footer>
+<script src="cli.js"></script>
+</html>

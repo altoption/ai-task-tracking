@@ -1,0 +1,45 @@
+.intro{padding:4vw 0 3vw}
+h1{margin:14px 0 22px}
+.intro p{max-width:60ch}
+.reference{display:grid;grid-template-columns:clamp(240px,23vw,310px) minmax(0,1fr);gap:7%}
+aside{position:sticky;top:20px;align-self:start;max-height:94vh;overflow:auto}
+aside label{font-size:14px}
+#filter{display:block;color:inherit;background:none;border:0;border-bottom:1px solid #567261;width:100%;font:15px Manrope;padding:12px 0;margin-bottom:16px}
+#filter::placeholder{color:var(--muted)}
+aside nav{display:grid;gap:0;font:16px/1.6 monospace}
+aside nav a{padding:7px 0}
+aside nav a::before{content:"aitt ";color:#94aa9d}
+aside nav a[aria-current]{color:var(--mint)}
+aside nav a[aria-current]::after{content:" ←"}
+.future{display:block;margin:18px 0;color:var(--mint)}
+section{padding:36px 0 48px;border-top:1px solid var(--line);scroll-margin-top:18px}
+section h2{font-size:clamp(30px,3.4vw,52px);letter-spacing:-.05em;margin:14px 0 22px}
+section p{font-size:18px;max-width:62ch}
+section a{text-decoration:underline;text-underline-offset:4px}
+pre{display:flex;align-items:center;justify-content:space-between;gap:1em;padding:17px 20px;margin:16px 0 22px;background:#1a2a22;font-size:18px}
+pre code{min-width:0}
+pre code:before{content:"$ ";color:#93ab9f}
+pre button{font:650 13px Manrope}
+summary{cursor:pointer;color:var(--mint);margin-bottom:16px}
+dt{font:15px monospace;color:var(--mint)}
+dd{margin:5px 0 20px;color:var(--muted)}
+#roadmap h2{font-size:clamp(46px,5.5vw,86px)}
+ol{padding-left:24px;list-style-type:decimal-leading-zero}
+li{padding:14px 0 22px 12px}
+li::marker{color:var(--mint);font:14px monospace}
+li h3{font:650 25px/1.25 Manrope;letter-spacing:-.045em;color:inherit;text-transform:none;margin:0 0 10px}
+li p{margin-bottom:10px}
+li code{line-height:1.8}
+@media(max-width:760px){
+.reference{display:block}
+aside{position:static;padding:14px 0;max-height:none}
+aside nav{grid-template-columns:repeat(2,minmax(0,1fr));font-size:14px}
+aside nav a[aria-current]::after{content:""}
+.intro{padding:24px 0 0}
+h1 i{display:inline}
+section{padding:24px 0}
+section p{font-size:16px}
+pre{font-size:16px;padding:14px}
+header nav a:last-child{display:none}
+}
+@media(max-width:390px){header nav a:first-child{display:block}}
