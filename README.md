@@ -1,13 +1,55 @@
-# AI Task Tracking
+![AI Task Tracking](docs/ai-task-tracking.svg)
 
-AI Task Tracking is a local issue tracker for working with AI agents on macOS and Windows. It runs as a menu-bar
-(macOS) or system-tray (Windows) app with a window of Home, lists, boards and projects, and agents reach it through an
-MCP server named `ai-task-tracking`: Claude Code, Codex CLI, Cursor, VS Code, Windsurf, Gemini CLI and Claude Desktop.
-Agents file issues, plan epics with steps, comment as they work and hand decisions back to you; Home shows what needs
-you and what your agents got done, one card per agent session with its tool, repo and branch. Everything is plain
-Markdown and YAML files in a folder on your computer (a git repo), optionally backed up to a private GitHub repo.
+# Start in Claude Code. Pick up in Codex. Keep the decisions.
 
-![Home in AI Task Tracking, a daily overview: the requests that need you and how long they have waited, what's in progress and ready next, and Agent activity: today's counts, the live session and what finished](site/src/assets/screenshots/home.png)
+Claude Code is tracing a bug in one repo. Codex is writing tests in another. A third session needs your answer before it can ship. **Which one needs you, what has it already tried, and what can keep moving?**
+
+AI Task Tracking puts those answers on one local dashboard. Work from the **terminal**, open the board in your **browser**, or answer a question from the **Mac or Windows app**. Your agents read and update the same issues through MCP. You can close a chat and keep the work.
+
+[Install on macOS](#macos) · [Install on Windows](#windows-1011-x64) · [Try a handoff](#try-a-handoff) · [Connect your agents](#use-with-other-agent-tools) · [CLI reference](site/src/content/docs/reference/cli.md)
+
+![Home shows requests waiting for your decision, work in progress, ready tasks and live agent sessions](site/src/assets/screenshots/home.png)
+
+## One issue across three places
+
+**In the terminal**, ask a connected agent to split a feature into steps, record dependencies and start the first available task. Use `aitt open APP-42` to jump from its reply straight to the issue. Use `aitt open` with a project slug to see the whole project.
+
+**In the browser**, open `http://127.0.0.1:7477/` while the local engine is running. Keep Home beside your editor to see each session’s tool, repo and branch. Switch to the board to see what’s moving, or open an epic to find the step holding up the rest.
+
+**On the desktop**, open **Needs you** from the macOS menu bar or Windows system tray. Read the agent’s question and reply on the issue. The next time a connected agent calls `whats_next`, answered requests come first, with your reply attached. You can get back to your own work without finding the original terminal tab.
+
+## Try a handoff
+
+After [setup](#first-run), connect Claude Code and Codex on the same computer and restart their sessions. Try this with a bug in your own project.
+
+**1. Ask Claude Code to investigate.**
+
+> A double click on Save sometimes creates two records. Search AI Task Tracking for an existing issue first. Reproduce the bug, record the steps and relevant files, and leave a handoff for Codex. If a decision is missing, mark the issue Waiting and ask the question there. Give me the issue ID. Leave the code unchanged.
+
+**2. Open the issue and make the call.** Replace `APP-42` with the ID Claude returned.
+
+```sh
+aitt open APP-42
+```
+
+Suppose the agent asks whether the user should be able to retry after a failed save. Answer once on the issue.
+
+> Ignore repeated clicks while a save is running. Allow an explicit retry after failure. Cover both cases in tests.
+
+**3. Start a fresh Codex session in the repo.**
+
+> Read APP-42 in AI Task Tracking, including the latest decision. Write a failing regression test, then fix the bug. Record the test results and link the commit or PR on the issue. Flag anything you couldn’t verify.
+
+Codex gets the reproduction steps, the files to inspect and your acceptance criteria. The handoff lives in the issue. You choose when to start the next agent and what it should do.
+
+## When several agents are working at once
+
+- **Find the work that unlocks the rest.** Let agents work on independent steps in parallel. Mark dependencies explicitly and use **Unblock First** to see where your time will help.
+- **Spot a stalled session.** Home surfaces idle work and repeatedly reopened issues. With CI status enabled, you can also see failing checks on linked PRs.
+- **Review the result tomorrow.** Open Session details and select 7 days to see what each agent worked on. Follow the issue history to the decision, test results and PR the agent recorded.
+- **Keep the history on your machine.** Issues and comments live in plain Markdown and YAML files. The app commits changes to local Git. A private GitHub backup is optional.
+
+The same MCP server connects **Claude Code, Codex CLI, Cursor, VS Code, Windsurf, Gemini CLI and Claude Desktop**. Each tool sees what agents record on the shared issues.
 
 ## Requirements
 
