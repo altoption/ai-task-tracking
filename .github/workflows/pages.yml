@@ -27,7 +27,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Include application artwork
-        run: cp site/src/assets/logo.svg site/src/assets/screenshots/{home,project,issue}.png pages/
+        run: cp site/src/assets/logo.svg site/src/assets/screenshots/home.png pages/
+      - name: Include project and issue layouts
+        run: |
+          cp site/src/assets/screenshots/project-kanban.png pages/project.png
+          cp site/src/assets/screenshots/issue-sankey.png pages/issue.png
       - uses: actions/upload-pages-artifact@v3
         with:
           path: pages

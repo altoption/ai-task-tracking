@@ -1136,3 +1136,34 @@ span.tree-toggle { transform: none; }
   .act-event { padding: 2pt 0 2pt 14pt; font-size: 8pt; position: relative; break-inside: avoid; }
   .act-dot { position: absolute; left: -3pt; width: 5pt; height: 5pt; box-shadow: 0 0 0 2pt var(--bg); }
 }
+
+/* Layouts are available without opening Display. */
+.work-layouts, .work-key, .work-pager { display:flex; align-items:center; flex-wrap:wrap; gap:4px; }
+.work-layouts { padding:6px 16px; border-bottom:1px solid var(--divider); }
+.work-layouts button, .work-key button { display:inline-flex; align-items:center; gap:6px; border:0; border-radius:6px; padding:6px 10px; font:inherit; font-size:13px; background:transparent; color:var(--muted); cursor:pointer; }
+.work-layouts button:hover, .work-key button:hover, .work-index a:hover { background:var(--hover); color:var(--text-strong); }
+.work-layouts button[aria-pressed=true], .work-key button[aria-pressed=true] { background:var(--active); color:var(--accent); }
+.ov-heading .work-layouts, .sub-issues .work-layouts { padding:6px 0; border:0; }
+.ov-heading .work-layouts { margin-top:8px; }
+.work-chart { flex:1; overflow:auto; min-height:0; padding:12px 20px; }
+.work-caption { font-size:13px; color:var(--muted); line-height:1.5; margin:6px 0 10px; }
+.work-key i, .work-index i { display:inline-block; height:9px; width:9px; border-radius:50%; flex:none; }
+.work-split { display:grid; grid-template-columns:minmax(200px, 2fr) minmax(190px,3fr); align-items:start; gap:16px; margin-top:14px; }
+.work-split svg { width:100%; max-height:470px; position:sticky; top:0; }
+.work-split path { cursor:pointer; }
+.work-index a { display:flex; gap:8px; align-items:baseline; padding:9px; border-bottom:1px solid var(--divider); color:var(--text); overflow-wrap:anywhere; }
+.work-index span { color:var(--muted); flex:none; font-size:12px; }
+.work-flow { overflow-x:auto; }
+.work-key span { font-size:12px; color:var(--muted); padding-right:12px; }
+.work-chart text { font-size:13px; fill:var(--text); paint-order:stroke; stroke:var(--panel); stroke-width:3px; stroke-linejoin:round; }
+.work-chart a:hover text, .work-chart a:focus text { fill:var(--accent); text-decoration:underline; }
+.work-pager { font-size:12px; margin-top:10px; }
+.work-child-board { display:flex; height:380px; position:relative; }
+.work-child-board .board-wrap { min-width:0; }
+.sub-issues .work-chart { max-height:500px; padding:0; }
+@media (max-width:850px) {
+  .view-head, .view-tools { flex-wrap:wrap; }
+  .view-tools { flex-shrink:1; }
+  .work-split { grid-template-columns:1fr; }
+  .work-split svg { position:static; max-height:300px; }
+}

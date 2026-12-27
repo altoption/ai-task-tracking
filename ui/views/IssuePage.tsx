@@ -10,6 +10,10 @@ import { buildTree, flatten, handBackStatus, nextUp, openBlockers, positionInPar
 import { taskAt, type MdContext } from '../markdown'
 import { platformShortcuts } from '../platform'
 import { href, navigate } from '../router'
+import { LayoutButtons, WorkCharts } from './WorkCharts'
+import { availableLayouts, isChart, type Layout } from '../workViews'
+import { DEFAULT_DISPLAY } from '../viewModel'
+import { ViewScreen } from './ViewScreen'
 import { IssueActivity } from './IssueActivity'
 import { IssueAttempts } from './IssueAttempts'
 import { ChangesPanel, changeTotals, hasChanges, rollupBadge, useChanges, useRollup, type ChangeScope } from './ChangesPanel'
@@ -147,6 +151,10 @@ function SubIssues({ id, children }: { id: string; children: (IssueSummary | Hid
   const colorOf = (status: string) => { const d = config?.statuses.find((x) => x.name === status); return d ? `var(--status-${d.type}, ${d.color})` : 'var(--muted)' }
   const [open, setOpenSet] = useState<Set<string>>(new Set())
   const toggle = (x: string) => setOpenSet((s) => { const n = new Set(s); if (n.has(x)) n.delete(x); else n.add(x); return n })
+  const [layout, setLayout] = useState<Layout>('list')
+  const root = issues.get(id)
+  const options = availableLayouts(all, root)
+  const active = options.includes(layout) ? layout : 'list'
   // A leaf: no heading over nothing, just the way to add one.
   if (!tree.length && !stubs.length) {
     return <div className="sub-issues none"><button type="button" className="ghost-btn" onClick={() => navigate({ name: 'new', parent: id })}><span className="plus">+</span> Add sub-issue</button></div>
@@ -164,7 +172,11 @@ function SubIssues({ id, children }: { id: string; children: (IssueSummary | Hid
           <div className="mix-legend" aria-hidden="true">{mix.map((m) => <span key={m.status}><StatusIcon status={m.status} config={config} size={12} /> {m.count} {m.status}</span>)}</div>
         </div>
       )}
-      {tree.map((n) => <SubIssueRow key={n.issue.id} node={n} depth={0} open={open} setOpen={toggle} ctx={ctx} />)}
+      {all.length > 0 && <LayoutButtons options={options} active={active} change={setLayout} />}
+      {active === 'board' && <ViewScreen title="Sub-issues" boardParent={id} issues={all} routeFor={() => ({ name: 'issue', id })}
+        defaults={{ filter: { includeDone: true }, display: { ...DEFAULT_DISPLAY, layout: 'board', showEmptyColumns: true } }} />}
+      {isChart(active) && <WorkCharts key={active} layout={active} issues={all} statuses={config?.statuses ?? []} root={root} />}
+      {active === 'list' && tree.map((n) => <SubIssueRow key={n.issue.id} node={n} depth={0} open={open} setOpen={toggle} ctx={ctx} />)}
       {stubs.map((c) => <div key={c.id} className="tree-hidden"><IssueChip id={c.id} /></div>)}
     </section>
   )

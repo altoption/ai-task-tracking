@@ -10,7 +10,10 @@ import {
   PLAN_SLOTS, blockedChains, boardColumns, dayHeading, listCount, listHref, needsYouCard, needsYouWhy, overviewLine, relTime, scopeHome,
   statusesOf, type HomeData, type NeedsYouCard, type NeedsYouItem,
 } from '../home'
-import { href } from '../router'
+import { LayoutButtons } from './WorkCharts'
+import { availableLayouts } from '../workViews'
+import { DEFAULT_DISPLAY, viewToQuery } from '../viewModel'
+import { navigate, href } from '../router'
 import { CiDot } from '../components/Ci'
 import { Icon, StatusIcon } from '../components/icons'
 import { Activity, useActivity } from './Activity'
@@ -182,6 +185,10 @@ export function Home() {
         <div className="ov-eyebrow">{dayHeading(now)}</div>
         <h1 id="home-title">Your work, in motion.</h1>
         <p>{overviewLine(home, activity.loaded ? activity.today.finished : null, state.ready)}</p>
+        <LayoutButtons options={availableLayouts(scoped)} change={layout => navigate({ name: 'issues', query: viewToQuery(
+          { filter: { includeDone: true }, display: { ...DEFAULT_DISPLAY, layout } },
+          { filter: {}, display: DEFAULT_DISPLAY },
+        ) })} />
       </header>
       {error && <div className="form-error home-pad">{error}</div>}
       <div className="ov-layout">

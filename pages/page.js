@@ -1,7 +1,7 @@
 const captions = {
-  home: 'Spot a stalled issue, a failing check and a question from an agent in one view.',
-  project: 'See how work is grouped by status and which steps belong to each epic.',
-  issue: 'Read the issue history and add your decision where the next agent will find it.'
+  home: 'See what needs you, then open Kanban or a chart for the whole workspace.',
+  project: 'Switch a project to Kanban and move work between status columns.',
+  issue: 'Trace an epic to its sub-issues in Sankey. Each band leads to a step you can open.'
 }
 const tabs = document.querySelectorAll('[data-view]')
 const screenshot = document.querySelector('figure img')

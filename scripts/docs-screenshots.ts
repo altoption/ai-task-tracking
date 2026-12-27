@@ -337,6 +337,10 @@ async function main(): Promise<void> {
         prepare: async (page) => { await page.click('.changes-btn'); await page.waitForSelector('.diff-file') },
       },
       { file: 'project.png', route: `#/project/${website}` },
+      { file: 'project-kanban.png', route: `#/project/${website}`,
+        prepare: page => page.getByRole('button', { name: 'Kanban', exact: true }).click() },
+      { file: 'issue-sankey.png', route: `#/issue/${byTitle('Epic: New pricing page')}`,
+        prepare: page => page.getByRole('button', { name: 'Sankey', exact: true }).click() },
       {
         file: 'command-bar.png', route: '#/',
         prepare: async (page) => {
