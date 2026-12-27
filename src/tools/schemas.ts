@@ -61,7 +61,7 @@ const filter = z.object({
   closedWithinDays: z.number().int().positive().optional(),
 })
 const display = z.object({
-  layout: z.enum(['list', 'board']), groupBy: z.string(), rowsBy: z.string().optional(), orderBy: z.string(),
+  layout: z.enum(['list', 'board', 'sankey', 'radial', 'circles']), groupBy: z.string(), rowsBy: z.string().optional(), orderBy: z.string(),
   showSubIssues: z.boolean(), properties: z.array(z.string()),
   showEmptyColumns: z.boolean().optional(), showEmptyRows: z.boolean().optional(),
   completed: z.enum(['none', 'day', 'week', 'month', 'all']).optional(),

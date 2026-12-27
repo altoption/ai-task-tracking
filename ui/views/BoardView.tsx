@@ -19,7 +19,7 @@ import { useSelection } from './useSelection'
 
 const PAGE = 50
 
-export function BoardView({ groups, hidden, display, ctx, config, cells, onDrop, project }: {
+export function BoardView({ groups, hidden, display, ctx, config, cells, onDrop, project, parent }: {
   groups: ViewGroup[]
   hidden: { key: string; label: string }[]
   display: ViewDisplay
@@ -29,6 +29,7 @@ export function BoardView({ groups, hidden, display, ctx, config, cells, onDrop,
   onDrop: (issue: IssueSummary, group: string, row: string, fromRow: string) => void
   /** The one project this board is of, if any: a column's "New issue" starts in it. */
   project?: string
+  parent?: string
 }) {
   const rowsBy = display.rowsBy && display.rowsBy !== NONE ? display.rowsBy : null
   const lanes = useMemo(() => (rowsBy ? swimlanes(groups, rowsBy, ctx, display.orderBy, !!display.showEmptyRows) : [{ key: 'all', label: '', count: 0 }]), [groups, rowsBy, ctx, display.orderBy, display.showEmptyRows])
@@ -93,7 +94,7 @@ export function BoardView({ groups, hidden, display, ctx, config, cells, onDrop,
                 <GroupIcon by={display.groupBy} group={g} config={config} />
                 <span className="group-label">{g.label}</span>
                 <span className="count">{g.issues.length}</span>
-                {display.groupBy === 'status' && <a className="ghost-btn group-add" href={href({ name: 'new', status: g.key, ...(project ? { project } : {}) })} aria-label={`New issue in ${g.label}`}><span className="plus">+</span> New issue</a>}
+                {display.groupBy === 'status' && <a className="ghost-btn group-add" href={href({ name: 'new', parent, status: g.key, ...(project ? { project } : {}) })} aria-label={`New issue in ${g.label}`}><span className="plus">+</span> New issue</a>}
               </div>
             ))}
           </div>
@@ -149,7 +150,7 @@ export function BoardView({ groups, hidden, display, ctx, config, cells, onDrop,
           <div className="muted small">Hidden columns</div>
           {hidden.map((h) => (
             <div key={h.key} className="hidden-col"><GroupIcon by={display.groupBy} group={h} config={config} /><span className="group-label">{h.label}</span><span className="count">0</span>
-              {display.groupBy === 'status' && <a className="ghost-btn group-add" href={href({ name: 'new', status: h.key, ...(project ? { project } : {}) })} aria-label={`New issue in ${h.label}`}><span className="plus">+</span> New issue</a>}</div>
+              {display.groupBy === 'status' && <a className="ghost-btn group-add" href={href({ name: 'new', parent, status: h.key, ...(project ? { project } : {}) })} aria-label={`New issue in ${h.label}`}><span className="plus">+</span> New issue</a>}</div>
           ))}
         </aside>
       )}

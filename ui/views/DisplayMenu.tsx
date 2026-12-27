@@ -38,6 +38,7 @@ export function DisplayMenu({ display, labels, changed, onChange, onReset }: {
   onReset: () => void
 }) {
   const set = (patch: Partial<ViewDisplay>) => onChange({ ...display, ...patch })
+  const chart = display.layout !== 'board' && display.layout !== 'list'
   const board = display.layout === 'board'
   const groups = groupingOptions(labels)
   if (!groups.some((g) => g.value === display.groupBy)) groups.push({ value: display.groupBy, label: display.groupBy })
@@ -51,15 +52,8 @@ export function DisplayMenu({ display, labels, changed, onChange, onReset }: {
     <Popover label="Display options" button={<ConceptIcon concept="display" />} active={changed} className="display-menu">
       {() => (
         <div className="dm">
-          <div className="dm-layout" role="radiogroup" aria-label="Layout">
-            {(['list', 'board'] as const).map((l) => (
-              <button key={l} type="button" role="radio" aria-checked={display.layout === l} className={display.layout === l ? 'on' : ''} onClick={() => set({ layout: l })}>
-                <ConceptIcon concept={l} /> {l === 'list' ? 'List' : 'Board'}
-              </button>
-            ))}
-          </div>
           <div className="dm-section">
-            <Select label={board ? 'Columns' : 'Grouping'} value={display.groupBy} options={groups} onChange={(groupBy) => set({ groupBy })} />
+            {!chart && <Select label={board ? 'Columns' : 'Grouping'} value={display.groupBy} options={groups} onChange={(groupBy) => set({ groupBy })} />}
             {board && <Select label="Rows" value={display.rowsBy ?? NONE} options={ROW_OPTIONS} onChange={(rowsBy) => set({ rowsBy: rowsBy === NONE ? undefined : rowsBy })} />}
             <Select label="Ordering" value={display.orderBy} options={ORDERINGS} onChange={(orderBy) => set({ orderBy })} />
           </div>
@@ -68,7 +62,7 @@ export function DisplayMenu({ display, labels, changed, onChange, onReset }: {
               onChange={(v) => set({ completed: v ? (v as CompletedWindow) : undefined })} />
             <Toggle label="Show sub-issues" on={display.showSubIssues} onChange={(showSubIssues) => set({ showSubIssues })} />
           </div>
-          <div className="dm-section">
+          {!chart && <div className="dm-section">
             <div className="dm-heading">{board ? 'Board options' : 'List options'}</div>
             <Toggle label={board ? 'Show empty columns' : 'Show empty groups'} on={!!display.showEmptyColumns} onChange={(showEmptyColumns) => set({ showEmptyColumns })} />
             {board && <Toggle label="Show empty rows" on={!!display.showEmptyRows} onChange={(showEmptyRows) => set({ showEmptyRows })} />}
@@ -78,7 +72,7 @@ export function DisplayMenu({ display, labels, changed, onChange, onReset }: {
                 <button key={p.key} type="button" aria-pressed={display.properties.includes(p.key)} className={`dm-prop${display.properties.includes(p.key) ? ' on' : ''}`} onClick={() => toggleProp(p.key)}>{p.label}</button>
               ))}
             </div>
-          </div>
+          </div>}
           <div className="dm-foot">
             <button type="button" className="ghost-btn" disabled={!changed} onClick={onReset}>Reset</button>
           </div>

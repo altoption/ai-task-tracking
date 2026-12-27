@@ -8,6 +8,7 @@ import type { FeedEvent } from '../src/engine/eventlog'
 import type { CompletedWindow, Filter, IssueSummary, LabelDef, StatusDef, View, ViewDisplay } from '../src/model'
 import { CLOSED_TYPES, closedWindowDays, filterPredicate, matchesText, statusTypeOf } from '../src/shared/filter'
 import { byIssueNumber } from './issuePage'
+import { layouts } from './workViews'
 import type { Route } from './router'
 
 export interface ViewCtx {
@@ -384,7 +385,7 @@ export function viewFromQuery(query: string, base: ViewState): ViewState {
   const props = p.get('props')
   const completed = p.get('completed') as CompletedWindow | null
   const display: ViewDisplay = {
-    layout: p.get('layout') === 'board' ? 'board' : 'list',
+    layout: layouts.find(l => l === p.get('layout')) ?? 'list',
     groupBy: p.get('group') || DEFAULT_DISPLAY.groupBy,
     orderBy: p.get('order') || DEFAULT_DISPLAY.orderBy,
     showSubIssues: bool('sub') ?? true,

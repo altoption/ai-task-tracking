@@ -56,7 +56,7 @@ export interface Filter {
 /** Completed-issues window of a view (display option): none, closed within the past day/week/month, or all. */
 export type CompletedWindow = 'none' | 'day' | 'week' | 'month' | 'all'
 export interface ViewDisplay {
-  layout: 'list' | 'board'; groupBy: string; rowsBy?: string; orderBy: string; showSubIssues: boolean; properties: string[]
+  layout: 'list' | 'board' | 'sankey' | 'radial' | 'circles'; groupBy: string; rowsBy?: string; orderBy: string; showSubIssues: boolean; properties: string[]
   showEmptyColumns?: boolean; showEmptyRows?: boolean; completed?: CompletedWindow
 }
 /** `project`: the view belongs to that project (its slug) and is offered on the project's page; without it the view is system-wide. */

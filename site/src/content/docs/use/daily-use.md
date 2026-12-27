@@ -114,7 +114,7 @@ The column on the right tells you what your agents got done today, not every wri
 
 Hidden projects stay out of all of it.
 
-All issues, projects and saved views are in the sidebar, as lists or boards. At the top of the sidebar:
+All issues, projects and saved views are in the sidebar. At the top of the sidebar:
 
 - **←** and **→** go back and forward through this window's own history (its pages in the app), and are greyed out
   when there's nowhere to go there. ⌘[ / ⌘] (`Alt+←` / `Alt+→` on Windows), the mouse side buttons and a two-finger
@@ -123,6 +123,24 @@ All issues, projects and saved views are in the sidebar, as lists or boards. At 
 - the sidebar button on the left collapses the sidebar to icons, and expands it again. So do ⌘\ (`Ctrl+\` on Windows)
   and **View ▸ Toggle Sidebar** in the app. Collapsed, each icon shows its name when you point at it; projects show
   their initials. The sidebar stays the way you left it, and collapses on its own in a narrow window.
+
+### Choosing a layout
+
+Choose **List** or **Kanban** directly on All issues, a project, a saved view or a parent issue’s sub-issues.
+Home opens the selected layout in All issues, including completed work. Use Kanban to drag cards between columns.
+
+![Project with the Kanban button selected and work arranged in columns](../../../assets/screenshots/project-kanban.png)
+
+The other buttons depend on what’s visible after filtering. A saved chart falls back to List when it can’t be drawn.
+
+- **Sankey** appears for a visible parent and child. Follow a branch to its last visible issues. Each contributes one unit of width, up to 30 per page. Select a node to open the issue.
+- **Radial** compares status counts, largest first. Choose a ring or status to narrow the issue list.
+- **Circles** groups individual issues by status, up to 80 per page. Select a circle to open its issue.
+
+Radial and Circles need at least two issues. Each issue counts once even when it has several labels.
+The diagrams follow your appearance settings and update with the underlying issues.
+
+![Parent issue showing the flow of work into its sub-issues](../../../assets/screenshots/issue-sankey.png)
 
 ### Changing several issues at once
 

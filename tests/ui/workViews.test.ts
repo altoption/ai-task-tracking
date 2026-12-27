@@ -1,0 +1,45 @@
+import { expect, test } from 'bun:test'
+import type { IssueSummary } from '../../src/model'
+import { DEFAULT_DISPLAY, viewFromQuery, viewToQuery } from '../../ui/viewModel'
+import { availableLayouts, layouts, statusGroups, visibleIssues, workPaths, workTree } from '../../ui/workViews'
+
+const issue = (id: string, parent: string | null = null, status = 'Todo') => ({id, parent, status} as IssueSummary)
+const epic = issue('A')
+const story = issue('B', 'A')
+const tasks = [issue('C','B'), issue('D','B','Done')]
+
+test('only offer applicable layouts, including a direct child on an issue page', () => {
+  expect(availableLayouts([])).toEqual(['list','board'])
+  expect(availableLayouts([story])).toEqual(['list','board'])
+  expect(availableLayouts(tasks)).toEqual(['list','board','radial','circles'])
+  expect(availableLayouts([story],epic)).toEqual(['list','board','sankey'])
+  expect(availableLayouts([epic,story])).toEqual([...layouts])
+})
+
+test('only visible issues can contribute and multi-label groups count once', () => {
+  const visible = visibleIssues(['one','two'].map(key => ({ key, label:key, issues:[story,...tasks] })))
+  expect(visible).toHaveLength(3)
+  expect(statusGroups(visible).map(([name,group])=>[name,group.length])).toEqual([['Todo',2],['Done',1]])
+  const tree = workTree(visible)
+  const paths = workPaths(tree,tree.leaves)
+  expect(paths.find(p=>p.issue===story)?.weight).toBe(2)
+  expect(paths.some(p=>p.issue===epic)).toBe(false)
+  expect(workPaths(tree,tree.leaves.slice(0,1)).every(p=>p.weight===1)).toBe(true)
+})
+
+test('cycles cannot become flow links, even when opening an issue in that cycle', () => {
+  const cyclic = issue('A','B')
+  expect(availableLayouts([cyclic,story,...tasks])).not.toContain('sankey')
+  const tree = workTree([story,...tasks],cyclic)
+  expect(workPaths(tree,tree.leaves).find(n=>n.issue===cyclic)?.parent).toBeNull()
+  expect(workTree([issue('S','S')]).leaves).toHaveLength(0)
+})
+
+test('layout links preserve filters and reject unknown layout values', () => {
+  const base = { filter:{}, display:DEFAULT_DISPLAY }
+  for (const layout of layouts) {
+    const state = { filter:{ milestone:['Pilot'], project:['website'] }, display:{ ...DEFAULT_DISPLAY, layout } }
+    expect(viewFromQuery(viewToQuery(state,base),base)).toEqual(state)
+  }
+  expect(viewFromQuery('v=1&layout=unknown',base).display.layout).toBe('list')
+})

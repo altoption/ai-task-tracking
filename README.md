@@ -14,7 +14,7 @@ AI Task Tracking puts those answers on one local dashboard. Work from the **term
 
 **In the terminal**, ask a connected agent to split a feature into steps, record dependencies and start the first available task. Use `aitt open APP-42` to jump from its reply straight to the issue. Use `aitt open` with a project slug to see the whole project.
 
-**In the browser**, open `http://127.0.0.1:7477/` while the local engine is running. Keep Home beside your editor to see each session’s tool, repo and branch. Switch to the board to see what’s moving, or open an epic to find the step holding up the rest.
+**In the browser**, open `http://127.0.0.1:7477/` while the local engine is running. Keep Home beside your editor to see each session’s tool, repo and branch. Choose **Kanban** to move work between columns. Trace an epic down to its tasks in **Sankey**, compare status counts in **Radial**, or open individual issues from **Circles**. [See which layouts fit your work](site/src/content/docs/use/daily-use.md#choosing-a-layout).
 
 **On the desktop**, open **Needs you** from the macOS menu bar or Windows system tray. Read the agent’s question and reply on the issue. The next time a connected agent calls `whats_next`, answered requests come first, with your reply attached. You can get back to your own work without finding the original terminal tab.
 
@@ -156,7 +156,7 @@ Every step has a flag (`aitt setup --help`): `--home <dir>`, `--project <name>`,
   fail), *In progress*, *Ready next* with *Blocked work* as dependency chains, and Agent activity beside them (today's
   counts, the live session and what it is working on, what finished, and Session details with a card per agent
   session; see [Home](site/src/content/docs/use/daily-use.md#in-the-window)). All issues, projects and saved views are
-  in the sidebar, as lists or boards; four useful views come with the app (Active by Project, Unblock First, High
+  in the sidebar. Four useful views come with the app (Active by Project, Unblock First, High
   Priority, Shipped This Week), yours to change or delete. Keys: `c` new issue, `/` or ⌘K / `Ctrl+K` search, `g h` Home, `g i` all issues, ⌘[ / ⌘] (`Alt+←` / `Alt+→` on Windows) back and
   forward (also the ← → buttons at the top of the sidebar, beside ⌂ Home), ⌘\ (`Ctrl+\` on Windows) collapses the sidebar to icons and
   back.

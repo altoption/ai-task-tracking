@@ -14,6 +14,8 @@ import { Modal } from '../components/Modal'
 import { Popover } from '../components/Popover'
 import { href, navigate, replaceRoute, type Route } from '../router'
 import { applyView, DEFAULT_DISPLAY, dropPatch, routeAfterDeleteView, sameView, timeInStatus, viewFromQuery, viewToQuery, type ViewState } from '../viewModel'
+import { availableLayouts, isChart, visibleIssues } from '../workViews'
+import { LayoutButtons, WorkCharts } from './WorkCharts'
 import { BoardView } from './BoardView'
 import { DisplayMenu } from './DisplayMenu'
 import { FilterBar, FilterMenu } from './FilterMenu'
@@ -25,7 +27,7 @@ export function savedState(v: ViewDef): ViewState {
   return { filter: v.filter ?? {}, display: { ...DEFAULT_DISPLAY, ...v.display } }
 }
 
-export function ViewScreen({ title, icon, saved, defaults, base, locked, query, routeFor, issues, extraProjects, embedded, saveProject }: {
+export function ViewScreen({ title, icon, saved, defaults, base, locked, query, routeFor, issues, extraProjects, embedded, saveProject, boardParent }: {
   title: string
   icon?: ReactNode
   saved?: ViewDef
@@ -46,6 +48,8 @@ export function ViewScreen({ title, icon, saved, defaults, base, locked, query, 
   embedded?: boolean
   /** "Save view" here makes a view of this project, opened inside the project's page. */
   saveProject?: string
+  /** Inline status board inside an issue, with the parent prefilled for new cards. */
+  boardParent?: string
 }) {
   const state = useTracker()
   const scope = useScope()
@@ -70,6 +74,9 @@ export function ViewScreen({ title, icon, saved, defaults, base, locked, query, 
   const ctx = useMemo(() => ({ statuses: state.config?.statuses ?? [], labels: state.labels, projects, byId }), [state.config, state.labels, projects, byId])
   const effective = useMemo(() => ({ filter: { ...current.filter, ...base }, display: current.display }), [current, base])
   const result = useMemo(() => applyView(pool, effective, ctx), [pool, effective, ctx])
+  const shown = useMemo(() => visibleIssues(result.groups), [result.groups])
+  const choices = useMemo(() => availableLayouts(shown), [shown])
+  const active = choices.includes(current.display.layout) ? current.display.layout : 'list'
   /** A list of one project: "New issue" starts in it. */
   const newProject = effective.filter.project?.length === 1 ? effective.filter.project[0] : undefined
   // When the switcher hides everything, say so (otherwise an empty view looks broken).
@@ -125,6 +132,10 @@ export function ViewScreen({ title, icon, saved, defaults, base, locked, query, 
     })
   }
 
+  const board = <BoardView groups={result.groups} hidden={result.hidden} display={current.display} ctx={ctx} config={state.config} cells={cells} onDrop={onDrop} project={newProject} parent={boardParent} />
+  if (boardParent) return <div className="work-child-board">
+    {board}{family.dialog}{toast && <div role="alert" className="toast">{toast}</div>}
+  </div>
   return (
     <section className="view-screen">
       <header className={`page-head view-head${embedded ? ' embedded' : ''}`}>
@@ -149,12 +160,16 @@ export function ViewScreen({ title, icon, saved, defaults, base, locked, query, 
           {saved && <DeleteView view={saved} after={routeAfterDeleteView(saveProject)} />}
         </div>
       </header>
+      <LayoutButtons options={choices} active={active} change={layout => update({
+        ...current, display: { ...current.display, layout, ...(layout === 'board' && current.display.groupBy === 'none' ? { groupBy: 'status' } : {}) },
+      })} />
+      {active !== current.display.layout && <div className="work-caption">Showing List because the current results don’t support the saved layout.</div>}
       <FilterBar filter={current.filter} locked={locked} state={state} onChange={(filter) => update({ ...current, filter })} />
       {state.ready && hiddenInFilter.length > 0 && <HiddenFilterNote slugs={hiddenInFilter} names={hiddenInFilter.map((p) => projectName(state, p))} />}
       {!state.ready ? <div className="view-empty muted">Loading…</div>
         : outOfScope > 0 ? <div className="view-empty muted">No issues here in the current workspace — {outOfScope} {outOfScope === 1 ? 'issue matches' : 'issues match'} in all workspaces. <button className="ghost-btn inline" onClick={() => setScope({ kind: 'all' })}>Show all workspaces</button></div>
-        : current.display.layout === 'board'
-          ? <BoardView groups={result.groups} hidden={result.hidden} display={current.display} ctx={ctx} config={state.config} cells={cells} onDrop={onDrop} {...(newProject ? { project: newProject } : {})} />
+        : isChart(active) ? <WorkCharts key={active} layout={active} issues={shown} statuses={ctx.statuses} />
+        : active === 'board' ? board
           : <ListView groups={result.groups} display={current.display} byId={byId} config={state.config} cells={cells} {...(newProject ? { project: newProject } : {})} />}
       {family.dialog}
       {toast && <div className="toast" role="alert">{toast}<button className="icon-button" aria-label="Dismiss" onClick={() => setToast('')}>×</button></div>}

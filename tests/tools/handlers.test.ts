@@ -534,6 +534,18 @@ describe('project and meta tools', () => {
     expect(arch.title).toBe('Architecture notes')
   })
 
+  test('chart layouts are valid saved owner views', async () => {
+    const { root, s, call } = await setup()
+    for (const layout of ['sankey', 'radial', 'circles'] as const) {
+      const v = await call('save_view', {
+        name: layout, filter: {},
+        display: { layout, groupBy: 'status', orderBy: 'priority', showSubIssues: true, properties: ['id'] },
+      }, youCtx)
+      expect(s.views.find(x => x.slug === v.slug)?.display.layout).toBe(layout)
+      expect(await readFile(join(root, 'views', v.slug + '.yml'), 'utf8')).toContain(layout)
+    }
+  })
+
   test('save_view writes a view (UI)', async () => {
     const { root, s, call } = await setup()
     const v = await call('save_view', {
