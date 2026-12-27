@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import type { IssueSummary } from '../../src/model'
 import { DEFAULT_DISPLAY, viewFromQuery, viewToQuery } from '../../ui/viewModel'
-import { availableLayouts, layouts, statusGroups, visibleIssues, workPaths, workTree } from '../../ui/workViews'
+import { availableLayouts, circleLabel, layouts, statusGroups, visibleIssues, workPaths, workTree } from '../../ui/workViews'
 
 const issue = (id: string, parent: string | null = null, status = 'Todo') => ({id, parent, status} as IssueSummary)
 const epic = issue('A')
@@ -42,4 +42,17 @@ test('layout links preserve filters and reject unknown layout values', () => {
     expect(viewFromQuery(viewToQuery(state,base),base)).toEqual(state)
   }
   expect(viewFromQuery('v=1&layout=unknown',base).display.layout).toBe('list')
+})
+
+test('packed circles retain the full issue ID at dense and sparse sizes', () => {
+  expect(circleLabel('Q-449', 40)).toEqual({ lines: ['Q-449'], fontSize: 13 })
+  expect(circleLabel('Q-449', 16).lines).toEqual(['Q-', '449'])
+  for (const id of ['Q-449', 'WEBTEAM-1234', '42']) {
+    for (const radius of [10, 13, 16, 20, 35]) {
+      const { lines, fontSize } = circleLabel(id, radius)
+      expect(lines.join('')).toBe(id)
+      expect(fontSize).toBeGreaterThan(0)
+      expect(fontSize).toBeLessThanOrEqual(13)
+    }
+  }
 })

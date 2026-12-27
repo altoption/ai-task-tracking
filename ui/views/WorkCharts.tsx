@@ -4,7 +4,7 @@ import { hierarchy, pack } from 'd3-hierarchy'
 import { arc } from 'd3-shape'
 import type { IssueSummary, StatusDef } from '../../src/model'
 import { href } from '../router'
-import { statusGroups, workPaths, workTree, type Layout } from '../workViews'
+import { circleLabel, statusGroups, workPaths, workTree, type Layout } from '../workViews'
 import { ConceptIcon } from '../components/icons'
 
 const names = { list: 'List', board: 'Kanban', sankey: 'Sankey', radial: 'Radial', circles: 'Circles' }
@@ -61,10 +61,14 @@ function Circles({ issues, tone }: { issues: IssueSummary[]; tone: Tone }) {
     {circles.descendants().slice(1).map(n => {
       const i = n.data.issue
       if (!i) return <circle key={'group-'+n.children![0]!.data.issue!.id} cx={n.x} cy={n.y} r={n.r} stroke="var(--border-focus)" fill="var(--hover)" />
+      const { lines, fontSize } = circleLabel(i.id, n.r)
       return <a key={i.id} href={link(i)} aria-label={title(i)}>
         <title>{title(i)}</title>
         <circle cx={n.x} cy={n.y} r={n.r} fill={tone(i.status)} fillOpacity=".32" stroke={tone(i.status)} />
-        {n.r > 3.8*i.id.length && <text x={n.x} y={n.y+4} textAnchor="middle">{i.id}</text>}
+        <text textAnchor="middle" style={{ fontFamily: 'var(--mono)', fontSize, strokeWidth: '0.14em' }}>
+          {lines.map((line, index) => <tspan key={index} x={n.x}
+            y={n.y + fontSize * (0.34 + index - (lines.length - 1) / 2)}>{line}</tspan>)}
+        </text>
       </a>
     })}
   </svg>
