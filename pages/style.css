@@ -23,8 +23,14 @@ p{font-size:clamp(17px,1.6vw,22px);line-height:1.55;letter-spacing:-.025em;color
 .views button{padding:10px 0;border-bottom:2px solid transparent}
 .views [aria-pressed=true]{color:var(--mint);border-color:currentColor}
 figure{margin:24px 0 0;text-align:center;color:var(--muted)}
-figure img{width:100%;border-radius:14px;border:1px solid var(--line);box-shadow:0 30px 110px #0006;display:block}
-figcaption{padding:22px;font-size:15px}
+figure img{width:100%;height:auto;border-radius:14px;border:1px solid var(--line);box-shadow:0 30px 110px #0006;display:block}
+#tour figure{margin-top:0}
+#tour figcaption{display:grid;gap:4px;padding:16px 0 22px;font-size:15px}
+#tour .views{flex-wrap:wrap;row-gap:2px}
+@media(max-width:480px){
+  #tour .views{font-size:clamp(12px,3.6vw,15px);gap:0;justify-content:space-between}
+  #tour figcaption{font-size:14px;min-height:112px}
+}
 .story,.ownership,#install{padding:9% 0}
 h2{font-size:clamp(50px,7vw,100px);margin-bottom:5%}
 article{display:grid;grid-template-columns:30% minmax(0,1fr);border-top:1px solid var(--line);padding:36px 0}

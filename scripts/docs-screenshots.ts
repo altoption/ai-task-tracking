@@ -18,7 +18,7 @@
  *
  * The issue shot opens its attempts list: two agent sessions (two tools), the second pausing with a handoff comment.
  * changes.png opens that issue's Changes panel on a fixture repo (`fixtureRepo`), so no PR diff is fetched with gh.
- * home-light.png is Home in the Light theme (POST /api/theme around that shot; the others are Graphite, the default).
+ * home-light.png is Home in the Light theme (POST /api/theme around that shot; tour shots specify their palettes below).
  *
  * `startEngine` and `seed` are exported for a manual look at the same sample data (a scratch folder and port).
  *
@@ -330,6 +330,16 @@ async function main(): Promise<void> {
     const byTitle = (t: string) => snapshot.issues.find((i) => i.title === t)?.id ?? (() => { throw new Error(`no issue "${t}"`) })()
     const website = snapshot.projects.find((p) => p.name === 'Website')?.slug ?? 'website'
     const shots: Shot[] = [
+      { file: 'radial.png', theme: 'light', route: '#/',
+        prepare: async page => {
+          await page.getByRole('button', { name: 'Radial', exact: true }).click()
+          await page.waitForSelector('.work-chart svg path')
+        } },
+      { file: 'circles.png', theme: 'plum', route: '#/',
+        prepare: async page => {
+          await page.getByRole('button', { name: 'Circles', exact: true }).click()
+          await page.waitForSelector('.work-chart svg circle')
+        } },
       { file: 'home.png', route: '#/' },
       { file: 'issue.png', route: `#/issue/${byTitle('Step 2: Feature comparison table')}`, prepare: (page) => page.click('.attempts-head') },
       {
@@ -337,9 +347,9 @@ async function main(): Promise<void> {
         prepare: async (page) => { await page.click('.changes-btn'); await page.waitForSelector('.diff-file') },
       },
       { file: 'project.png', route: `#/project/${website}` },
-      { file: 'project-kanban.png', route: `#/project/${website}`,
+      { file: 'project-kanban.png', theme: 'paper', route: `#/project/${website}`,
         prepare: page => page.getByRole('button', { name: 'Kanban', exact: true }).click() },
-      { file: 'issue-sankey.png', route: `#/issue/${byTitle('Epic: New pricing page')}`,
+      { file: 'issue-sankey.png', theme: 'midnight', route: `#/issue/${byTitle('Epic: New pricing page')}`,
         prepare: page => page.getByRole('button', { name: 'Sankey', exact: true }).click() },
       {
         file: 'command-bar.png', route: '#/',

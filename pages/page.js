@@ -1,7 +1,9 @@
 const captions = {
-  home: 'See what needs you, then open Kanban or a chart for the whole workspace.',
-  project: 'Switch a project to Kanban and move work between status columns.',
-  issue: 'Trace an epic to its sub-issues in Sankey. Each band leads to a step you can open.'
+  home: ['Graphite', 'See what needs you, then open Kanban or a chart for the whole workspace.'],
+  project: ['Paper', 'Move cards between status columns on a project’s Kanban board.'],
+  issue: ['Midnight', 'Follow a Sankey branch from the pricing page epic to an individual task.'],
+  radial: ['Light', 'Compare issue counts by status. Select a ring in the app to see the matching work.'],
+  circles: ['Plum', 'Each circle is an issue. Find a status group and open any issue in it.']
 }
 const tabs = document.querySelectorAll('[data-view]')
 const screenshot = document.querySelector('figure img')
@@ -11,8 +13,10 @@ for (const tab of tabs) {
     for (const item of tabs) item.setAttribute('aria-pressed', String(item === tab))
     screenshot.src = view + '.png'
     screenshot.parentElement.href = screenshot.src
-    screenshot.alt = tab.textContent + ' in AI Task Tracking'
-    document.querySelector('figcaption').textContent = captions[view]
+    const [theme, caption] = captions[view]
+    screenshot.alt = tab.textContent + ' in the ' + theme + ' theme. ' + caption
+    document.querySelector('#tour figcaption small').textContent = theme + ' theme'
+    document.querySelector('#tour figcaption span').textContent = caption
   }
 }
 
