@@ -68,3 +68,21 @@ export function statusGroups(issues: IssueSummary[]) {
   }
   return [...groups].sort((a, b) => b[1].length - a[1].length)
 }
+
+// Fit a monospaced ID inside the circle. Reserve room for the text halo and
+// prefer one line unless breaking at the dash makes small labels easier to read.
+export function circleLabel(id: string, radius: number) {
+  const size = (lines: string[]) => {
+    const halfWidth = Math.max(...lines.map(line => line.length)) * 0.31
+    const halfHeight = lines.length * 0.59
+    return Math.min(13, radius * 0.93 / Math.hypot(halfWidth, halfHeight))
+  }
+  const single = size([id])
+  const split = id.lastIndexOf('-') + 1
+  if (single < 10 && split && split < id.length) {
+    const lines = [id.slice(0, split), id.slice(split)]
+    const fontSize = size(lines)
+    if (fontSize > single) return { lines, fontSize }
+  }
+  return { lines: [id], fontSize: single }
+}
