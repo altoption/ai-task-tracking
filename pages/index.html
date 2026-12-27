@@ -31,13 +31,16 @@
 <output id="trail" aria-live="polite"></output></div></div>
 </section>
 <section id="tour">
-<div class="views" aria-label="Product screenshots">
+<div class="views" role="group" aria-label="Product screenshots">
 <button aria-pressed="true" data-view="home">Home</button>
 <button aria-pressed="false" data-view="project">Project</button>
 <button aria-pressed="false" data-view="issue">Issue</button>
+<button aria-pressed="false" data-view="radial">Radial</button>
+<button aria-pressed="false" data-view="circles">Circles</button>
 </div>
-<figure><a href="home.png"><img src="home.png" alt="Home shows waiting decisions, active sessions and work ready to start"></a>
-<figcaption aria-live="polite">See what needs you, then open Kanban or a chart for the whole workspace.</figcaption></figure>
+<figure>
+<figcaption aria-live="polite" aria-atomic="true"><small>Graphite theme</small><span>See what needs you, then open Kanban or a chart for the whole workspace.</span></figcaption>
+<a href="home.png"><img width="1440" height="900" src="home.png" alt="Home shows waiting decisions, active sessions and work ready to start"></a></figure>
 </section>
 <section class="story"><small>One issue / Three places</small>
 <h2>Close the chat.<br><i>Keep the work.</i></h2>
